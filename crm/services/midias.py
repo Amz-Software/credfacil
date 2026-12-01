@@ -40,8 +40,26 @@ TIMEOUT_TRANSCRICAO = 60
 MIMES_HEIC = {'image/heic', 'image/heif'}
 
 
+# O mimetypes do servidor (Debian slim) não conhece audio/ogg e devolvia '.bin'; o Whisper
+# recusa arquivo sem extensão de áudio.
+EXTENSOES_AUDIO = {
+    'audio/ogg': '.ogg', 'audio/opus': '.ogg', 'audio/mpeg': '.mp3', 'audio/mp4': '.m4a',
+    'audio/webm': '.webm', 'audio/wav': '.wav', 'audio/x-wav': '.wav', 'audio/aac': '.aac', 'audio/amr': '.amr',
+}
+
+
 class ErroMidia(Exception):
     pass
+
+
+def _mime_base(mime: str | None) -> str:
+    """'audio/ogg; codecs=opus' → 'audio/ogg'."""
+    return (mime or '').split(';')[0].strip().lower()
+
+
+def extensao_do_mime(mime: str | None) -> str:
+    base = _mime_base(mime)
+    return EXTENSOES_AUDIO.get(base) or mimetypes.guess_extension(base) or '.bin'
 
 
 # --- identificação ------------------------------------------------------------
@@ -112,8 +130,7 @@ def baixar(midia: Midia) -> None:
             _falhar(midia, 'O arquivo chegou corrompido (SHA-256 diferente).')
             return
         midia.mime = midia.mime or mime
-        extensao = mimetypes.guess_extension((midia.mime or '').split(';')[0]) or '.bin'
-        nome = midia.nome_original or f'{mensagem.tipo.lower()}{extensao}'
+        nome = midia.nome_original or f'{mensagem.tipo.lower()}{extensao_do_mime(midia.mime)}'
         with open(caminho, 'rb') as arquivo:
             midia.arquivo.save(nome, File(arquivo), save=False)
         midia.tamanho_bytes = tamanho
@@ -239,13 +256,16 @@ def transcrever(mensagem: Mensagem) -> None:
         mensagem.transcricao_status = Mensagem.Transcricao.ERRO
         mensagem.save(update_fields=['transcricao_status'])
         return
+    mime = _mime_base(midia.mime) or 'audio/ogg'
+    # O nome vem do tipo, não do arquivo guardado: áudios antigos ficaram salvos como '.bin'.
+    nome = f'audio{extensao_do_mime(mime)}'
     try:
         with midia.arquivo.open('rb') as arquivo:
             resposta = requests.post(
                 'https://api.openai.com/v1/audio/transcriptions',
                 headers={'Authorization': f'Bearer {chave}'},
                 data={'model': os.environ.get('TRANSCRICAO_MODELO', 'whisper-1'), 'language': 'pt'},
-                files={'file': (os.path.basename(midia.arquivo.name), arquivo, midia.mime or 'audio/ogg')},
+                files={'file': (nome, arquivo, mime)},
                 timeout=TIMEOUT_TRANSCRICAO,
             )
         resposta.raise_for_status()
