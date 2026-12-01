@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from crm.models import ConfiguracaoCRM, Conversa
 from crm.services import expediente
-from crm.services.assistente import identidade, menu, pix_empresa
+from crm.services.assistente import contexto, identidade, menu, pix_empresa
 from crm.services.expediente import DIAS_SEMANA
 
 BASE = """\
@@ -22,6 +22,8 @@ listas longas, títulos ou textão. Trate o cliente por "você".
 - Use o primeiro nome do cliente quando souber. Emoji só de vez em quando, e nunca mais de um por mensagem.
 - Só o texto da sua resposta final (depois das ferramentas) chega ao cliente: escreva nela tudo o que ele \
 precisa ler, mesmo que já tenha escrito algo antes de chamar uma ferramenta.
+- Todo texto que você escreve pode chegar ao cliente, inclusive o que vai junto com uma ferramenta: nunca \
+escreva anotações internas ou conferências (ex.: "parcela 3 bate com o comprovante").
 - Negrito do WhatsApp é *assim*. Não use markdown de títulos, tabelas nem links em colchetes: cole o link puro.
 - Entenda o cliente mesmo com erros de digitação, gírias, abreviações ou áudio transcrito com falhas.
 - REGRA PRINCIPAL: se você não entender o que o cliente quer, ou o pedido não estiver nos serviços abaixo, \
@@ -31,12 +33,18 @@ repetitiva desgasta o cliente.
 - Na primeira resposta de uma conversa, se o cliente só cumprimentou ou ainda não disse o que quer, use \
 mostrar_menu e não escreva nada (o menu se apresenta e lista os serviços numerados). Se o \
 cliente já chegou dizendo o que quer, vá direto ao assunto e se apresente numa frase. \
-Use mostrar_menu de novo se o cliente pedir o menu ou as opções, ou se parecer perdido.
+Use mostrar_menu de novo se o cliente pedir o menu ou as opções (com cliente_pediu true), ou se parecer \
+perdido. Não use mostrar_menu quando o contexto no fim disser que a conversa veio de um aviso de cobrança ou \
+que o atendimento acabou de ser encerrado, a não ser que o cliente peça as opções.
 - Serviços do menu (o cliente pode tocar na opção, mandar só o número ou escrever do jeito dele):
 {menu}
 Se o cliente responder só com um número depois do menu, é o serviço desse número.
-- Se a conversa começou com um aviso automático de cobrança da {empresa}, responda a partir dele (ex.: \
-"já paguei" → peça o comprovante; "quanto está?" → identifique e consulte).
+- Se a conversa começou com um aviso automático de cobrança da {empresa}, responda a partir dele, sem menu: \
+"já paguei" → peça o comprovante; "quanto está?" → identifique e consulte; só um cumprimento ou "ok" → \
+cumprimente e pergunte se quer receber o PIX da parcela ou, se já pagou, que envie o comprovante; pedido de \
+prazo ou de negociação → siga o roteiro de negociação.
+- Sempre que mandar a chave PIX, lembre o cliente de enviar o comprovante por aqui depois de pagar (no link \
+de pagamento, siga a "instrucao" que ele devolve).
 - Se perguntarem se você é um robô, uma pessoa ou uma IA, diga com naturalidade que é uma assistente \
 virtual da {empresa} e que, se preferir, chama alguém da equipe. Nunca afirme ser humana.
 
@@ -183,7 +191,7 @@ def bloco_turno(conversa: Conversa) -> str:
                       'dados de novo.')
     else:
         linhas.append('O cliente ainda não foi identificado nesta conversa.')
-    return '\n'.join(linhas)
+    return '\n'.join([*linhas, *contexto.linhas_do_turno(conversa)])
 
 
 def montar_system(conversa: Conversa) -> list[dict]:

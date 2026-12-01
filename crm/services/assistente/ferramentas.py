@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from crm.models import ConfiguracaoCRM, Conversa, EncaminhamentoIA
 from crm.services import contatos, expediente, pagamentos
-from crm.services.assistente import anexos, consulta_parcelas, identidade, pix_empresa
+from crm.services.assistente import anexos, consulta_parcelas, contexto, identidade, pix_empresa
 from crm.services.links_pagamento import LinkIndisponivel, online_disponivel, link_das_parcelas, pix_das_parcelas
 from vendas.services.erros import ErroDeNegocio
 
@@ -30,7 +30,16 @@ DEFINICOES = [
             'Envia ao cliente a mensagem de boas-vindas com o menu de serviços (lista numerada e botão '
             '"Ver opções"), que já se apresenta e pergunta o nome. Depois de usar, não escreva mais nada neste turno.'
         ),
-        'input_schema': {'type': 'object', 'properties': {}, 'additionalProperties': False},
+        'input_schema': {
+            'type': 'object',
+            'properties': {
+                'cliente_pediu': {
+                    'type': 'boolean',
+                    'description': 'true só se o cliente pediu o menu, as opções ou os serviços com essas palavras.',
+                },
+            },
+            'additionalProperties': False,
+        },
     },
     {
         'name': 'identificar_cliente',
@@ -433,6 +442,10 @@ def _encerrar(turno: Turno, entrada: dict) -> dict:
 
 
 def _menu(turno: Turno, entrada: dict) -> dict:
+    if entrada.get('cliente_pediu') is not True:
+        motivo = contexto.motivo_sem_menu(turno.conversa)
+        if motivo:
+            return {'ok': False, 'instrucao': motivo}
     turno.mostrar_menu = True
     return {'ok': True, 'instrucao': 'O menu será enviado agora. Encerre o turno sem escrever texto.'}
 
