@@ -1,7 +1,11 @@
 """Detalhe completo da solicitação (cliente + análise) para o analista."""
+from decimal import Decimal
+
 from django.urls import reverse
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
+
+from vendas.services.preco import preco_da_analise
 
 from ..acoes_disponiveis import acoes_disponiveis
 from ..notificar_vendedor import ultimo_aviso
@@ -90,6 +94,9 @@ class CreditoAnaliseDetalheSerializer(serializers.Serializer):
     numero_parcelas = serializers.SerializerMethodField()
     entrada_informada = serializers.DecimalField(allow_null=True, **DINHEIRO)
     entrada = serializers.SerializerMethodField()
+    opcao_preco = serializers.IntegerField(source='opcao_preco_id', allow_null=True, help_text='Opção de preço escolhida (id).')
+    valor_produto = serializers.SerializerMethodField(help_text='Preço da análise (congelado da opção; antiga: o do produto).')
+    entrada_minima = serializers.SerializerMethodField(help_text='Entrada mínima da análise (congelada da opção).')
     produto = CreditoProdutoDetalheSerializer()
     imei = CreditoImeiRefSerializer(allow_null=True)
     imei_informado = serializers.CharField(allow_null=True)
@@ -108,6 +115,15 @@ class CreditoAnaliseDetalheSerializer(serializers.Serializer):
 
     def get_entrada(self, analise) -> str:
         return str(entrada_da_analise(analise).quantize(CENTAVOS))
+
+    @extend_schema_field(serializers.DecimalField(allow_null=True, **DINHEIRO))
+    def get_valor_produto(self, analise) -> str | None:
+        valor, _ = preco_da_analise(analise)
+        return None if valor is None else str(Decimal(valor).quantize(CENTAVOS))
+
+    @extend_schema_field(serializers.DecimalField(**DINHEIRO))
+    def get_entrada_minima(self, analise) -> str:
+        return str(Decimal(preco_da_analise(analise)[1]).quantize(CENTAVOS))
 
     @extend_schema_field(CreditoNumeroAutenticadorSerializer(allow_null=True))
     def get_numero_autenticador(self, analise):

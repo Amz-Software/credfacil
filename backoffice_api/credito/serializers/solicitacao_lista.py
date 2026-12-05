@@ -2,7 +2,10 @@
 from decimal import Decimal
 
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
+
+from vendas.services.preco import preco_da_analise
 
 from ..regras import ETAPAS, STATUS_EM_ANALISE, etapa_da_analise, mascarar_cpf
 from .comum import DINHEIRO, CreditoLojaRefSerializer, CreditoProdutoRefSerializer, CreditoUsuarioRefSerializer
@@ -11,10 +14,10 @@ CENTAVOS = Decimal('0.01')
 
 
 def entrada_da_analise(analise) -> Decimal:
-    """Entrada efetiva: a informada pelo operador ou a mínima do produto (regra da geração da venda)."""
+    """Entrada efetiva: a informada pelo operador ou a mínima da análise (regra da geração da venda)."""
     if analise.entrada_informada is not None:
         return analise.entrada_informada
-    return analise.produto.entrada_cliente
+    return preco_da_analise(analise)[1]
 
 
 def numero_parcelas(analise) -> int | None:
@@ -32,7 +35,7 @@ class CreditoSolicitacaoListaSerializer(serializers.Serializer):
     loja = CreditoLojaRefSerializer(allow_null=True)
     vendedor = CreditoUsuarioRefSerializer(source='analise_credito.criado_por', allow_null=True)
     produto = CreditoProdutoRefSerializer(source='analise_credito.produto')
-    valor = serializers.DecimalField(source='analise_credito.produto.valor', allow_null=True, **DINHEIRO)
+    valor = serializers.SerializerMethodField(help_text='Preço da análise (opção escolhida, congelado).')
     entrada = serializers.SerializerMethodField()
     numero_parcelas = serializers.SerializerMethodField()
     data_pagamento = serializers.CharField(source='analise_credito.data_pagamento', allow_null=True)
@@ -58,6 +61,11 @@ class CreditoSolicitacaoListaSerializer(serializers.Serializer):
 
     def get_cpf(self, cliente) -> str:
         return mascarar_cpf(cliente.cpf)
+
+    @extend_schema_field(serializers.DecimalField(allow_null=True, **DINHEIRO))
+    def get_valor(self, cliente) -> str | None:
+        valor, _ = preco_da_analise(cliente.analise_credito)
+        return None if valor is None else str(Decimal(valor).quantize(CENTAVOS))
 
     def get_entrada(self, cliente) -> str:
         return str(entrada_da_analise(cliente.analise_credito).quantize(CENTAVOS))
@@ -94,3 +102,8 @@ class CreditoBuscaItemSerializer(serializers.Serializer):
 
     def get_cpf(self, cliente) -> str:
         return mascarar_cpf(cliente.cpf)
+
+    @extend_schema_field(serializers.DecimalField(allow_null=True, **DINHEIRO))
+    def get_valor(self, cliente) -> str | None:
+        valor, _ = preco_da_analise(cliente.analise_credito)
+        return None if valor is None else str(Decimal(valor).quantize(CENTAVOS))
