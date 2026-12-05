@@ -88,3 +88,43 @@ class FiltrosNoCatalogoTests(CenarioMarcas):
             self.assertEqual(
                 [o['rotulo'] for o in campos['iphone']['opcoes']], ['Somente iPhone', 'Sem iPhone'],
             )
+
+
+class FiltroIphoneEndpointsTests(CenarioMarcas):
+    """Ponta a ponta pela API: catálogo → prévia → PDF → auditoria, em vendas e solicitações."""
+
+    def setUp(self):
+        super().setUp()
+        from backoffice_api.tests.fabricas import cliente_logado, criar_usuario
+
+        self.api = cliente_logado(
+            criar_usuario('rel', permissoes=('vendas.can_generate_report_sale',), lojas=(self.loja,)),
+        )
+
+    def test_catalogo_oferece_o_filtro_iphone_em_vendas_e_solicitacoes(self):
+        catalogo = {r['id']: r for r in self.api.get('/api/bo/v1/relatorios/catalogo/').json()}
+        for relatorio in ('vendas', 'solicitacoes'):
+            iphone = next(f for f in catalogo[relatorio]['filtros'] if f['nome'] == 'iphone')
+            self.assertEqual(iphone['tipo'], 'booleano')
+            self.assertEqual(
+                iphone['opcoes'], [{'valor': True, 'rotulo': 'Somente iPhone'}, {'valor': False, 'rotulo': 'Sem iPhone'}],
+            )
+
+    def test_previa_filtra_e_valida_o_parametro(self):
+        for relatorio, esperado in (('vendas', (3, 2, 1)), ('solicitacoes', (3, 2, 1))):
+            url = f'/api/bo/v1/relatorios/{relatorio}/previa/'
+            contagens = tuple(
+                self.api.get(url, params).json()['count'] for params in ({}, {'iphone': 'true'}, {'iphone': 'false'})
+            )
+            self.assertEqual(contagens, esperado, relatorio)
+            self.assertIn('iphone', self.api.get(url, {'iphone': 'talvez'}).json()['erro']['campos'])
+
+    def test_pdf_aplica_o_filtro_e_audita(self):
+        from backoffice_api.models import RegistroAuditoria
+
+        for relatorio in ('vendas', 'solicitacoes'):
+            resposta = self.api.get(f'/api/bo/v1/relatorios/{relatorio}/pdf/', {'iphone': 'false'})
+            self.assertEqual(resposta.status_code, 200, relatorio)
+            self.assertTrue(resposta.content.startswith(b'%PDF'))
+            registro = RegistroAuditoria.objects.filter(acao='relatorio_gerado').latest('pk')
+            self.assertIs(registro.dados['filtros']['iphone'], False)
