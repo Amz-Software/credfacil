@@ -25,7 +25,7 @@ from .constantes import CHAVES_SITUACAO
 CENTAVO = Decimal('0.01')
 ZERO = Decimal('0.00')
 CAMPOS_RASTREIO = ['modificado_por', 'modificado_em']
-CAMPOS_EDITAVEIS_PARCELA = ('valor_pago', 'pago', 'data_pagamento', 'data_vencimento', 'origem_baixa')
+CAMPOS_EDITAVEIS_PARCELA = ('valor_pago', 'pago', 'data_pagamento', 'data_vencimento', 'origem_baixa', 'pagamento_efetuado')
 MENSAGEM_SEM_QUITACAO = 'Nenhuma parcela aguardando confirmação de quitação.'
 MENSAGEM_SEM_PARCELA_ABERTA = 'Nenhuma parcela em aberto para quitar.'
 
@@ -143,9 +143,19 @@ def editar_parcela(parcela: Parcela, dados: dict, user) -> dict:
     }
     mudancas = {campo: m for campo, m in mudancas.items() if m.mudou}
     if mudancas:
+        campos = list(mudancas)
         for campo, mudanca in mudancas.items():
             setattr(parcela, campo, mudanca.depois)
-        _salvar_parcela(parcela, list(mudancas), user)
+        if 'pagamento_efetuado' in mudancas and not parcela.pagamento_efetuado and not parcela.pago:
+            # Recusar o informe do cliente: some a sinalização e a data informada, e a parcela volta a contar como atrasada.
+            if parcela.data_pagamento is not None:
+                mudancas['data_pagamento'] = Mudanca(parcela.data_pagamento, None)
+                parcela.data_pagamento = None
+                if 'data_pagamento' not in campos:
+                    campos.append('data_pagamento')
+            parcela.pagamento_efetuado_em = None
+            campos.append('pagamento_efetuado_em')
+        _salvar_parcela(parcela, campos, user)
     return mudancas
 
 

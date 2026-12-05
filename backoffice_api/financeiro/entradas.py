@@ -64,11 +64,18 @@ class ParcelaEdicaoSerializer(SemCamposDesconhecidosMixin, serializers.Serialize
 
     valor_pago = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=0, required=False)
     pago = serializers.BooleanField(required=False)
+    pagamento_efetuado = serializers.BooleanField(
+        required=False, help_text='Só aceita false: recusa o informe de pagamento do cliente (limpa a sinalização).')
     data_pagamento = serializers.DateField(required=False, allow_null=True)
     data_vencimento = serializers.DateField(required=False)
     # Baixa manual: Pix do carnê, transferência, dinheiro... ('pagbank' só a baixa automática grava).
     origem_baixa = serializers.ChoiceField(choices=ORIGENS_BAIXA_MANUAL, required=False, allow_blank=True)
     motivo = campo_motivo(obrigatorio=False)
+
+    def validate_pagamento_efetuado(self, valor):
+        if valor:
+            raise serializers.ValidationError('Só é possível limpar a sinalização de pagamento (false).')
+        return valor
 
     def validate(self, attrs):
         attrs = super().validate(attrs)

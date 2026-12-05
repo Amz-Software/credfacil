@@ -88,6 +88,12 @@ class ListaFiltrosTests(TestCase):
         self.assertEqual(resposta.status_code, 400)
         self.assertIn('status', resposta.json()['erro']['campos'])
 
+    def test_pagamento_sinalizado_so_lista_quem_aguarda_baixa(self):
+        Parcela.objects.filter(pagamento=self.em_dia, numero_parcela=1).update(pagamento_efetuado=True)
+        self.assertEqual(ids(self.cliente.get(URL, {'situacao': 'pagamento_efetuado'})), [self.em_dia.pk])
+        Parcela.objects.filter(pagamento=self.em_dia, numero_parcela=1).update(pago=True)
+        self.assertEqual(ids(self.cliente.get(URL, {'situacao': 'pagamento_efetuado'})), [])
+
     def test_busca_por_nome_cpf_e_numero(self):
         self.assertEqual(ids(self.cliente.get(URL, {'busca': 'carla'})), [self.atrasada.pk])
         self.assertEqual(ids(self.cliente.get(URL, {'busca': '555.666'})), [self.em_dia.pk])
