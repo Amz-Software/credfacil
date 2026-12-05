@@ -45,9 +45,10 @@ continua em `crm/services/*` (a tela Django e a SPA produzem o mesmo resultado).
  "lembrete": {"em": "...", "texto": "Ligar", "para": {"id": 3, "nome": "Ana"}, "vencido": false},
  "tem_programada": false,
  "motivo_transferencia": {"texto": "Nova mensagem pelo WhatsApp...", "silenciosa": false, "criado_em": "..."},
- "total_clientes": 1}
+ "total_clientes": 1, "mais_prazo": false}
 ```
 `modo`: `AUTOMATICO` | `AGUARDANDO` (fila sem dono) | `HUMANO` (com dono). `situacao`: `ABERTA` | `PENDENTE` | `RESOLVIDA`.
+`mais_prazo`: algum cliente vinculado tem compra IPX em aberto com a situação "Mais prazo" (Contas a receber).
 
 **ConversaEstado** = ConversaItem + trava de resposta + ações que a tela oferece (conforto; o servidor confere de novo):
 ```json
@@ -66,7 +67,7 @@ continua em `crm/services/*` (a tela Django e a SPA produzem o mesmo resultado).
                  "vendas": [{"id": 30, "data": "...", "valor_total": "2400.00", "cancelada": false}],
                  "pagamentos": [{"pagamento_id": 41, "venda_id": 30, "produto": "iPhone 13", "parcelas_abertas": 8,
                                  "total_aberto": "1600.00", "parcelas_atrasadas": 1, "total_atrasado": "200.00",
-                                 "em_confirmacao": 0, "proxima": {"numero": 3, "valor": "200.00", "vencimento": "2026-12-10"},
+                                 "em_confirmacao": 0, "mais_prazo": false, "proxima": {"numero": 3, "valor": "200.00", "vencimento": "2026-12-10"},
                                  "link_publico": "https://.../pagamento/..."}]}],
    "sugeridos": [{"id": 9, "nome": "Maria S.", "telefone": "91999990000"}]},
  "notas": [{"id": 5, "texto": "...", "autor": {"id": 3, "nome": "Ana"}, "automatica": false, "tipo": "GERAL",
@@ -104,7 +105,7 @@ continua em `crm/services/*` (a tela Django e a SPA produzem o mesmo resultado).
 | GET | `aberturas/` | — | `[{chave, titulo, texto, usa_nome, disponivel}]` (`disponivel` = aprovada pela Meta) |
 | GET | `atendentes/` | — | `[{id, nome}]` (quem tem `acessar_crm`) |
 | GET | `clientes/` | `?busca=` (CPF ou nome, mín. 3) `&conversa=<id>` (exclui os já vinculados) | `{results: [{id, nome, cpf, telefone}], busca_curta}`. Exige também `vendas.view_cliente` (senão 403) |
-| GET | `conversas/` | `?fila=minhas\|sem_dono\|automatico\|todas` (padrão `minhas`) `&situacao=` `&etiqueta=<id>` `&nao_lidas=true` `&busca=` (nome, apelido, telefone, cliente vinculado, texto com 3+ letras) `&ordenar=recentes\|espera` `&page` `&page_size` | paginada de **ConversaItem** + `"contadores": {"minhas": 3, "sem_dono": 5, "automatico": 40, "todas": 48}`. Valor inválido → 400 |
+| GET | `conversas/` | `?fila=minhas\|sem_dono\|automatico\|todas` (padrão `minhas`) `&situacao=` `&etiqueta=<id>` `&nao_lidas=true` `&mais_prazo=true` `&busca=` (nome, apelido, telefone, cliente vinculado, texto com 3+ letras) `&ordenar=recentes\|espera` `&page` `&page_size` | paginada de **ConversaItem** + `"contadores": {"minhas": 3, "sem_dono": 5, "automatico": 40, "todas": 48}`. Valor inválido → 400 |
 | GET | `conversas/{id}/` | — | **ConversaDetalhe**. Não marca como lida |
 | POST | `conversas/{id}/ler/` | — | **ConversaEstado**. Zera `nao_lidas` e agenda o recibo de leitura (tiques azuis). Chame ao abrir a conversa e, com ela aberta e a aba visível, a cada `mensagem_nova` dela |
 | GET | `conversas/{id}/mensagens/` | `?antes=<id da mais antiga já carregada>` `&limite=` (1–100, padrão 50) | `{results: [Mensagem] (cronológica), tem_mais_antigas, proximo_cursor}`. `antes` de outra conversa → 400 |

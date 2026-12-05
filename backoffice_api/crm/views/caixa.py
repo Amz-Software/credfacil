@@ -25,7 +25,7 @@ def _filtros(params: dict) -> Filtros:
     return Filtros(
         fila=params['fila'], situacao=params.get('situacao') or '', etiqueta=params.get('etiqueta'),
         nao_lidas=params['nao_lidas'], busca=(params.get('busca') or '').strip(), ordem=params['ordenar'],
-        categoria=params.get('categoria') or '',
+        categoria=params.get('categoria') or '', mais_prazo=params['mais_prazo'],
     )
 
 

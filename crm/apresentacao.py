@@ -10,6 +10,7 @@ from crm.models import (
     VersaoAbertura,
 )
 from crm.services.conversas import bloqueio_de
+from crm.services.pagamentos import existe_mais_prazo
 
 TAMANHO_PREVIA = 120
 EPOCA = datetime(2000, 1, 1, tzinfo=dt_timezone.utc)
@@ -27,7 +28,7 @@ def etiqueta_dict(etiqueta: Etiqueta) -> dict:
 
 
 def anotar_lista(queryset):
-    """Prévia, motivo de transferência pendente e programadas, por subquery (sem N+1)."""
+    """Prévia, motivo de transferência pendente, programadas e "Mais prazo", por subquery (sem N+1)."""
     ultima = Mensagem.objects.filter(conversa=OuterRef('pk')).exclude(tipo=Mensagem.Tipo.REACAO).order_by('-criado_em', '-id')
     motivo = (Nota.objects
               .filter(conversa=OuterRef('pk'), tipo=Nota.Tipo.TRANSFERENCIA, apagada_em__isnull=True,
@@ -45,6 +46,7 @@ def anotar_lista(queryset):
                 _motivo_silenciosa=Subquery(motivo.values('silenciosa')[:1]),
                 _motivo_em=Subquery(motivo.values('criado_em')[:1]),
                 _tem_programada=Exists(agendadas),
+                _mais_prazo=existe_mais_prazo(),
             ))
 
 

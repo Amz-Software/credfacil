@@ -43,6 +43,8 @@ class FiltrosConversasSerializer(CrmSerializer):
     categoria = serializers.ChoiceField(choices=[valor for valor, _ in CATEGORIAS], required=False, allow_blank=True,
                                         help_text='Recorte do que o sistema enviou: boas_vindas, venc_1, venc_10, venc_20 '
                                                   'ou cliente (sem mensagem automática de compra/cobrança).')
+    mais_prazo = serializers.BooleanField(required=False, default=False,
+                                          help_text='Só conversas de cliente com compra em aberto marcada "Mais prazo".')
     busca = serializers.CharField(required=False, allow_blank=True, max_length=LIMITE_BUSCA)
     ordenar = serializers.ChoiceField(choices=[valor for valor, _ in ORDENS], default=ORDEM_PADRAO,
                                       help_text='recentes (última mensagem) ou espera (abertas primeiro, maior espera).')

@@ -64,6 +64,7 @@ class ConversaItemSerializer(CrmSerializer):
     tem_programada = serializers.BooleanField()
     motivo_transferencia = MotivoTransferenciaSerializer(allow_null=True)
     total_clientes = serializers.IntegerField()
+    mais_prazo = serializers.BooleanField(help_text='Algum cliente vinculado tem compra em aberto com "Mais prazo".')
 
 
 class ContadoresSerializer(CrmSerializer):
@@ -141,6 +142,7 @@ class PagamentoPainelSerializer(CrmSerializer):
     parcelas_atrasadas = serializers.IntegerField()
     total_atrasado = serializers.DecimalField(**VALOR)
     em_confirmacao = serializers.IntegerField()
+    mais_prazo = serializers.BooleanField(help_text='Situação "Mais prazo" da conta (fora da cobrança automática).')
     proxima = ProximaParcelaSerializer(allow_null=True)
     link_publico = serializers.CharField(default='', allow_blank=True,
                                          help_text='Página pública de pagamento com PIX (vazio sem endereço público).')

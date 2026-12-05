@@ -55,6 +55,14 @@ class ResumoTests(PagamentosBase):
                          f'https://credfacil.exemplo.com/pagamento/{self.pagamento.token_publico}/')
         self.assertNotIn(f'/pagamento/{self.pagamento.pk}/', item['link_publico'])
 
+    def test_resumo_informa_mais_prazo(self):
+        antes = pagamentos.resumo_do_cliente(self.cliente)[0]['mais_prazo']
+        Pagamento.objects.filter(pk=self.pagamento.pk).update(mais_prazo=True)
+
+        depois = pagamentos.resumo_do_cliente(self.cliente)[0]['mais_prazo']
+
+        self.assertEqual((antes, depois), (False, True))
+
     def test_entrada_nao_conta_como_parcela(self):
         # ENTRADA paga na loja e nunca baixada: não pode aparecer como parcela aberta/atrasada.
         entrada = TipoPagamento.objects.create(nome='ENTRADA', caixa=True)
