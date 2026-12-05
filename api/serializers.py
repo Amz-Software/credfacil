@@ -1,4 +1,3 @@
-from django.db.models import Prefetch
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -384,14 +383,6 @@ class TipoProdutoSerializer(serializers.ModelSerializer):
         fields = ["id", "nome"]
 
 
-
-
-# Opções de preço ativas, em ordem, num atributo próprio (não mexe no cache de `opcoes_preco`).
-PREFETCH_OPCOES_ATIVAS = Prefetch(
-    "opcoes_preco",
-    queryset=OpcaoPreco.objects.filter(ativo=True).order_by("ordem", "pk"),
-    to_attr="opcoes_preco_ativas",
-)
 
 
 class OpcaoPrecoVendedorSerializer(serializers.ModelSerializer):

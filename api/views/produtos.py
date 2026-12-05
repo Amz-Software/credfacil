@@ -9,8 +9,9 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from api.permissions import ProdutoPermission
-from api.serializers import PREFETCH_OPCOES_ATIVAS, MarcaSerializer, ParcelamentoSerializer, ProdutoSerializer
+from api.serializers import MarcaSerializer, ParcelamentoSerializer, ProdutoSerializer
 from produtos.models import Marca, OpcaoPreco, Parcelamento, Produto
+from produtos.serializers import PREFETCH_OPCOES_ATIVAS
 from vendas.models import Loja
 
 

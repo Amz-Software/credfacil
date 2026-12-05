@@ -2,12 +2,15 @@
 import re
 from decimal import Decimal
 
+from django.db import transaction
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from produtos.models import Marca, Parcelamento, Produto, TipoProduto
-from produtos.serializers import PrecoPelaPrincipalMixin
+from produtos.models import Marca, OpcaoPreco, Parcelamento, Produto, TipoProduto
+from produtos.serializers import CAMPOS_PRECO, PrecoPelaPrincipalMixin
+from produtos.services.opcoes_preco import ErroOpcoesPreco, salvar_opcoes
 from vendas.models import Loja
+from vendas.services.opcao_preco import ErroDeCampo, opcao_para_simular
 
 from .servicos import simulacao_do_detalhe
 
@@ -19,6 +22,8 @@ ZERO = Decimal('0')
 CEM = Decimal('100')
 UM_CENTAVO = Decimal('0.01')
 MAXIMO_OPCOES_SIMULACAO = 12
+MAXIMO_OPCOES_PRECO = 20
+MSG_CORPO_AMBIGUO = 'Envie as opções de preço ou valor/entrada mínima, não os dois.'
 
 
 def _nome_usuario(user) -> str | None:
@@ -61,6 +66,7 @@ class CatalogoOpcaoSimulacaoSerializer(serializers.Serializer):
 
 
 class CatalogoSimulacaoSerializer(serializers.Serializer):
+    opcao = serializers.IntegerField(allow_null=True, help_text='Opção de preço simulada (id).')
     valor = serializers.DecimalField(max_digits=12, decimal_places=2, allow_null=True)
     entrada = serializers.DecimalField(max_digits=12, decimal_places=2, allow_null=True)
     opcoes = CatalogoOpcaoSimulacaoSerializer(many=True)
@@ -69,6 +75,7 @@ class CatalogoSimulacaoSerializer(serializers.Serializer):
 
 class CatalogoSimulacaoEntradaSerializer(serializers.Serializer):
     entrada = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=ZERO, required=False)
+    opcao = serializers.IntegerField(required=False, help_text='Opção de preço ativa do produto. Padrão: a principal.')
 
 
 class CatalogoParcelamentoSimuladoSerializer(serializers.Serializer):
@@ -83,14 +90,18 @@ class CatalogoParcelamentoSimuladoSerializer(serializers.Serializer):
 class CatalogoSimulacaoLivreEntradaSerializer(serializers.Serializer):
     """Corpo da simulação livre (só cálculo, nada é gravado)."""
 
-    # Contexto `produto`: valor e entrada ausentes usam o cadastro dele.
+    # Contexto `produto`: valor e entrada ausentes usam a opção de preço (padrão: a principal).
+    opcao = serializers.IntegerField(
+        required=False, allow_null=True,
+        help_text='Opção de preço ativa do produto; define os padrões de valor e entrada. Padrão: a principal.',
+    )
     valor = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=UM_CENTAVO, required=False,
-        help_text='Padrão: valor do cadastro.',
+        help_text='Padrão: valor da opção de preço.',
     )
     entrada = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=ZERO, required=False,
-        help_text='Padrão: entrada mínima do cadastro. Abaixo da mínima é aceita, com aviso.',
+        help_text='Padrão: entrada mínima da opção de preço. Abaixo da mínima é aceita, com aviso.',
     )
     porcentagem_desconto = serializers.DecimalField(
         max_digits=5, decimal_places=2, min_value=ZERO, max_value=CEM, required=False,
@@ -102,10 +113,13 @@ class CatalogoSimulacaoLivreEntradaSerializer(serializers.Serializer):
 
     def validate(self, attrs):
         produto = self.context['produto']
-        valor = attrs.get('valor', produto.valor)
+        opcao = opcao_do_produto(produto, attrs.get('opcao'))
+        attrs['opcao'] = opcao
+        valor_padrao, entrada_padrao = (opcao.valor, opcao.entrada_minima) if opcao else (produto.valor, produto.entrada_cliente)
+        valor = attrs.get('valor', valor_padrao)
         if not valor:
             raise serializers.ValidationError({'valor': ['Produto sem valor cadastrado: informe o valor.']})
-        if attrs.get('entrada', produto.entrada_cliente) > valor:
+        if attrs.get('entrada', entrada_padrao) > valor:
             raise serializers.ValidationError({'entrada': ['A entrada não pode ser maior que o valor do produto.']})
         return attrs
 
@@ -120,6 +134,7 @@ class CatalogoProdutoSimuladoSerializer(serializers.ModelSerializer):
 
 class CatalogoSimulacaoLivreSerializer(serializers.Serializer):
     produto = CatalogoProdutoSimuladoSerializer()
+    opcao = serializers.IntegerField(allow_null=True, help_text='Opção de preço usada nos padrões (id).')
     valor = serializers.DecimalField(max_digits=12, decimal_places=2)
     entrada = serializers.DecimalField(max_digits=12, decimal_places=2)
     entrada_minima = serializers.DecimalField(max_digits=12, decimal_places=2)
@@ -130,13 +145,57 @@ class CatalogoSimulacaoLivreSerializer(serializers.Serializer):
 
 # --- produtos ---------------------------------------------------------------------------------
 
+def opcao_do_produto(produto: Produto, opcao_id):
+    """Opção ativa do produto para simular (ausente: a principal); 400 em `opcao` se não for dele."""
+    try:
+        return opcao_para_simular(produto, opcao_id)
+    except ErroDeCampo as erro:
+        raise serializers.ValidationError({'opcao': [erro.mensagem]}) from erro
+
+
+class CatalogoOpcaoPrecoSerializer(serializers.ModelSerializer):
+    """Leitura; `repasse` = valor − entrada mínima (calculado, nunca gravado)."""
+
+    repasse = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+
+    class Meta:
+        model = OpcaoPreco
+        fields = ['id', 'valor', 'entrada_minima', 'repasse', 'ordem', 'ativo']
+        read_only_fields = fields
+
+
+class CatalogoOpcaoPrecoEntradaSerializer(serializers.Serializer):
+    """Linha da lista de opções. Com `id` edita a opção; sem, cria. `repasse` enviado é ignorado.
+
+    As regras (valor > 0, 0 ≤ entrada ≤ valor, sem par repetido, opção do produto) ficam em
+    `produtos/services/opcoes_preco.py:salvar_opcoes`.
+    """
+
+    id = serializers.IntegerField(required=False, allow_null=True)
+    valor = serializers.DecimalField(max_digits=10, decimal_places=2)
+    entrada_minima = serializers.DecimalField(max_digits=10, decimal_places=2)
+
+
 class CatalogoProdutoListaSerializer(serializers.ModelSerializer):
+    """`opcoes_preco`: só as ativas, em ordem (a primeira é a principal, espelhada em `valor`)."""
+
     marca = CatalogoMarcaResumoSerializer(read_only=True)
     tipo = CatalogoTipoResumoSerializer(read_only=True)
+    opcoes_preco = serializers.SerializerMethodField()
 
     class Meta:
         model = Produto
-        fields = ['id', 'codigo', 'nome', 'valor', 'entrada_cliente', 'marca', 'tipo', 'is_iphone', 'ativo']
+        fields = ['id', 'codigo', 'nome', 'valor', 'entrada_cliente', 'marca', 'tipo', 'is_iphone', 'ativo', 'opcoes_preco']
+
+    def _opcoes(self, obj):
+        opcoes = getattr(obj, 'opcoes_preco_ativas', None)
+        if opcoes is None:
+            opcoes = obj.opcoes_preco.filter(ativo=True).order_by('ordem', 'pk')
+        return opcoes
+
+    @extend_schema_field(CatalogoOpcaoPrecoSerializer(many=True))
+    def get_opcoes_preco(self, obj) -> list:
+        return CatalogoOpcaoPrecoSerializer(self._opcoes(obj), many=True).data
 
 
 class CatalogoProdutoDetalheSerializer(CatalogoProdutoListaSerializer):
@@ -155,6 +214,10 @@ class CatalogoProdutoDetalheSerializer(CatalogoProdutoListaSerializer):
     def get_modificado_por(self, obj) -> str | None:
         return _nome_usuario(obj.modificado_por)
 
+    def _opcoes(self, obj):
+        # Detalhe: as ativas em ordem e depois as inativas (que só existem se alguma análise as usa).
+        return obj.opcoes_preco.order_by('-ativo', 'ordem', 'pk')
+
     @extend_schema_field(CatalogoSimulacaoSerializer)
     def get_simulacao(self, obj) -> dict:
         return CatalogoSimulacaoSerializer(simulacao_do_detalhe(obj)).data
@@ -163,8 +226,12 @@ class CatalogoProdutoDetalheSerializer(CatalogoProdutoListaSerializer):
 class CatalogoProdutoEntradaSerializer(PrecoPelaPrincipalMixin, serializers.ModelSerializer):
     """Criação/edição. `marca` só entre as marcas visíveis (contexto `marcas`).
 
-    `valor`/`entrada_cliente` gravam a opção de preço principal (ver `PrecoPelaPrincipalMixin`).
+    `opcoes_preco`: a lista completa das opções (ver `salvar_opcoes`); erros por linha em
+    `opcoes_preco.<i>.<campo>`. Corpo antigo: `valor`/`entrada_cliente` gravam a opção de preço
+    principal (ver `PrecoPelaPrincipalMixin`). Os dois juntos são ambíguos (400).
     """
+
+    opcoes_preco = CatalogoOpcaoPrecoEntradaSerializer(many=True, required=False, max_length=MAXIMO_OPCOES_PRECO)
 
     valor = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=ZERO, allow_null=True, required=False
@@ -178,7 +245,7 @@ class CatalogoProdutoEntradaSerializer(PrecoPelaPrincipalMixin, serializers.Mode
 
     class Meta:
         model = Produto
-        fields = ['nome', 'valor', 'entrada_cliente', 'tipo', 'marca', 'is_iphone']
+        fields = ['nome', 'valor', 'entrada_cliente', 'tipo', 'marca', 'is_iphone', 'opcoes_preco']
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -187,6 +254,8 @@ class CatalogoProdutoEntradaSerializer(PrecoPelaPrincipalMixin, serializers.Mode
             self.fields['marca'].queryset = marcas
 
     def validate(self, attrs: dict) -> dict:
+        if 'opcoes_preco' in attrs and any(campo in attrs for campo in CAMPOS_PRECO):
+            raise serializers.ValidationError({'opcoes_preco': [MSG_CORPO_AMBIGUO]})
         instancia = self.instance
         valor = attrs['valor'] if 'valor' in attrs else getattr(instancia, 'valor', None)
         entrada = attrs.get('entrada_cliente', getattr(instancia, 'entrada_cliente', ZERO))
@@ -195,6 +264,29 @@ class CatalogoProdutoEntradaSerializer(PrecoPelaPrincipalMixin, serializers.Mode
                 {'entrada_cliente': ['A entrada mínima não pode ser maior que o valor base.']}
             )
         return super().validate(attrs)
+
+    def create(self, validated_data: dict):
+        linhas = validated_data.pop('opcoes_preco', None)
+        with transaction.atomic():
+            produto = super().create(validated_data)
+            if linhas is not None:
+                self._salvar_opcoes(produto, linhas)
+        return produto
+
+    def update(self, instance, validated_data: dict):
+        linhas = validated_data.pop('opcoes_preco', None)
+        with transaction.atomic():
+            produto = super().update(instance, validated_data)
+            if linhas is not None:
+                self._salvar_opcoes(produto, linhas)
+        return produto
+
+    def _salvar_opcoes(self, produto, linhas: list[dict]) -> None:
+        user = getattr(self.context.get('request'), 'user', None)
+        try:
+            salvar_opcoes(produto, [dict(linha) for linha in linhas], user=user)
+        except ErroOpcoesPreco as erro:
+            raise serializers.ValidationError(erro.campos) from erro
 
 
 # --- tipos de produto -------------------------------------------------------------------------

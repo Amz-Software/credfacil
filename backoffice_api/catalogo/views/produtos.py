@@ -7,13 +7,15 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, status
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.response import Response
 
 from backoffice_api.nucleo.erros import ErroBackoffice
 from backoffice_api.nucleo.papel import tamanho_pagina
-from backoffice_api.vendas.entradas import validar_entrada
+from backoffice_api.vendas.entradas import achatar_erros, validar_entrada
 from produtos.models import Produto
+from produtos.serializers import PREFETCH_OPCOES_ATIVAS
 
 from ..base import CatalogoAPIView, CatalogoViewSet, loja_escolhida, lojas_para_filtro
 from ..filtros import ORDENACAO_PRODUTOS, filtrar_produtos, ler_busca, ler_id, ordenar
@@ -27,6 +29,7 @@ from ..serializers import (
     CatalogoSimulacaoLivreEntradaSerializer,
     CatalogoSimulacaoLivreSerializer,
     CatalogoSimulacaoSerializer,
+    opcao_do_produto,
 )
 from ..servicos import (
     PERMISSAO_VER_TODOS_PRODUTOS,
@@ -70,6 +73,12 @@ class PDFRenderer(BaseRenderer):
         return json.dumps(data, ensure_ascii=False).encode('utf-8')
 
 
+def _validar(entrada) -> None:
+    """Erros aninhados (linhas de `opcoes_preco`) saem como `opcoes_preco.<i>.<campo>`."""
+    if not entrada.is_valid():
+        raise ValidationError(achatar_erros(entrada.errors))
+
+
 def _produtos_da_requisicao(view):
     return produtos_visiveis(view.request.user, lojas_para_filtro(view)).select_related(
         'marca', 'tipo', 'criado_por', 'modificado_por'
@@ -104,7 +113,7 @@ class ProdutoViewSet(
 
     def get_queryset(self):
         if self.action == 'list':
-            return _lista_filtrada(self)
+            return _lista_filtrada(self).prefetch_related(PREFETCH_OPCOES_ATIVAS)
         return _produtos_da_requisicao(self)
 
     def get_serializer_class(self):
@@ -128,7 +137,7 @@ class ProdutoViewSet(
     @extend_schema(request=CatalogoProdutoEntradaSerializer, responses={201: CatalogoProdutoDetalheSerializer})
     def create(self, request):
         entrada = CatalogoProdutoEntradaSerializer(data=request.data, context=self._contexto_entrada())
-        entrada.is_valid(raise_exception=True)
+        _validar(entrada)
         produto = entrada.save(loja=loja_escolhida(self), criado_por=request.user, modificado_por=request.user)
         return Response(self._detalhe(produto), status=status.HTTP_201_CREATED)
 
@@ -136,7 +145,7 @@ class ProdutoViewSet(
     def partial_update(self, request, pk=None):
         produto = self.get_object()
         entrada = CatalogoProdutoEntradaSerializer(produto, data=request.data, partial=True, context=self._contexto_entrada())
-        entrada.is_valid(raise_exception=True)
+        _validar(entrada)
         produto = entrada.save(modificado_por=request.user)
         return Response(self._detalhe(produto))
 
@@ -166,7 +175,10 @@ class ProdutoViewSet(
         return self._alterar_situacao(False)
 
     @extend_schema(
-        parameters=[OpenApiParameter('entrada', OpenApiTypes.DECIMAL, description='Padrão: entrada mínima do produto.')],
+        parameters=[
+            OpenApiParameter('entrada', OpenApiTypes.DECIMAL, description='Padrão: entrada mínima da opção de preço.'),
+            OpenApiParameter('opcao', OpenApiTypes.INT, description='Opção de preço ativa do produto. Padrão: a principal.'),
+        ],
         responses=CatalogoSimulacaoSerializer,
     )
     @action(detail=True, methods=['get'])
@@ -175,10 +187,12 @@ class ProdutoViewSet(
         entrada = CatalogoSimulacaoEntradaSerializer(data=request.query_params)
         entrada.is_valid(raise_exception=True)
         valor_entrada = entrada.validated_data.get('entrada')
-        if valor_entrada is not None and produto.valor is not None and valor_entrada > produto.valor:
+        opcao = opcao_do_produto(produto, entrada.validated_data.get('opcao'))
+        valor = opcao.valor if opcao else produto.valor
+        if valor_entrada is not None and valor is not None and valor_entrada > valor:
             mensagem = 'A entrada não pode ser maior que o valor do produto.'
             raise ErroBackoffice(mensagem, campos={'entrada': [mensagem]})
-        return Response(CatalogoSimulacaoSerializer(simular_parcelas(produto, valor_entrada)).data)
+        return Response(CatalogoSimulacaoSerializer(simular_parcelas(produto, valor_entrada, opcao=opcao)).data)
 
     def _simular_livre(self) -> dict:
         """Só cálculo: valida o corpo e simula sobre o produto visível; nada é gravado."""
@@ -190,6 +204,7 @@ class ProdutoViewSet(
             entrada=dados.get('entrada'),
             porcentagem_desconto=dados.get('porcentagem_desconto'),
             parcelamentos=dados['parcelamentos'],
+            opcao=dados.get('opcao'),
         )
 
     @extend_schema(request=CatalogoSimulacaoLivreEntradaSerializer, responses=CatalogoSimulacaoLivreSerializer)
@@ -233,7 +248,7 @@ class ProdutoRelatorioPDFView(CatalogoAPIView):
         marca_id = ler_id(request.query_params, 'marca')
         marca = marcas_visiveis(lojas_para_filtro(self)).filter(pk=marca_id).first() if marca_id else None
         pdf = gerar_pdf_produtos(
-            produtos, busca=ler_busca(request.query_params), marca=marca, tamanho_pagina=pagina,
+            produtos.prefetch_related(PREFETCH_OPCOES_ATIVAS), busca=ler_busca(request.query_params), marca=marca, tamanho_pagina=pagina,
         )
         resposta = HttpResponse(pdf, content_type='application/pdf')
         resposta['Content-Disposition'] = 'inline; filename="produtos.pdf"'
