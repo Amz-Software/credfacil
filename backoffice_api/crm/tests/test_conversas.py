@@ -48,6 +48,41 @@ class ListaTests(CrmApiTestCase):
         self.assertEqual([c['id'] for c in resolvidas['results']], [conversa.pk])
         self.assertEqual(espera.status_code, 200)
 
+    def test_filtro_categoria_da_fila_automatico(self):
+        from datetime import date
+
+        from crm.models import TentativaContato
+        from crm.tests.fabrica_cobranca import criar_cliente, criar_parcelas
+        from vendas.models import Loja
+
+        loja = Loja.objects.create(nome='Loja Teste')
+        cliente_dia_10 = criar_cliente(loja, 'Cliente Dez', '91988880010', '00000000010')
+        parcela_10 = criar_parcelas(cliente_dia_10, self.atendente, [date(2026, 12, 10)])[0]
+        aviso = self.receber('Oi', telefone='5591999990010').conversa
+        compra = self.receber('Oi', telefone='5591999990011').conversa
+        sozinha = self.receber('Oi', telefone='5591999990012').conversa
+        mensagem_aviso = Mensagem.objects.create(
+            conversa=aviso, direcao=Mensagem.Direcao.SAIDA, autor=Mensagem.Autor.AUTOMATICO,
+            tipo=Mensagem.Tipo.TEXTO, texto='Lembrete', origem=Mensagem.Origem.COBRANCA)
+        TentativaContato.objects.create(
+            cliente=cliente_dia_10, numero='5591988880010', tipo=TentativaContato.Tipo.AVISO_ANTES,
+            parcela=parcela_10, mensagem=mensagem_aviso)
+        Mensagem.objects.create(
+            conversa=compra, direcao=Mensagem.Direcao.SAIDA, autor=Mensagem.Autor.AUTOMATICO,
+            tipo=Mensagem.Tipo.TEXTO, texto='Compra confirmada', origem=Mensagem.Origem.COMPRA)
+        api = self.api()
+
+        def ids(categoria: str) -> set[int]:
+            resposta = api.get(url('conversas/'), {'fila': 'todas', 'categoria': categoria})
+            self.assertEqual(resposta.status_code, 200)
+            return {c['id'] for c in resposta.json()['results']}
+
+        self.assertEqual(ids('venc_10'), {aviso.pk})
+        self.assertEqual(ids('venc_1'), set())
+        self.assertEqual(ids('boas_vindas'), {compra.pk})
+        self.assertEqual(ids('cliente'), {sozinha.pk})
+        self.assertEqual(api.get(url('conversas/'), {'fila': 'todas', 'categoria': 'outra'}).status_code, 400)
+
     def test_paginacao(self):
         for final in range(3):
             self.receber('Oi', telefone=f'559199999000{final}')
