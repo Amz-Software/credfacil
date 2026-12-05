@@ -4,13 +4,13 @@ Ordem de entrega: PR 1 (modelo) → PR 2 (regras e APIs) → PRs 3 e 4 (fronts, 
 
 ## 1. PR 1 — credfacil: modelo, migração e leitura única
 
-- [ ] 1.1 `produtos/models.py`: `OpcaoPreco(Base)` com `produto`, `valor`, `entrada_minima`, `ordem`, `ativo`, `HistoricalRecords`, `CheckConstraint`s e índice `(produto, ativo, ordem)`; `Produto.opcao_principal` e `OpcaoPreco.repasse` (propriedades). Conferir a versão do MySQL de produção (sem índice parcial: duplicata validada no serviço).
-- [ ] 1.2 Migração de esquema `produtos/00xx_opcaopreco` e migração de dados reversível (uma opção por produto com `valor > 0`; log dos produtos com `entrada_cliente > valor`; `bulk_create` em lotes).
-- [ ] 1.3 `vendas/models.py` + migração: `AnaliseCreditoCliente.opcao_preco` (FK nula, `PROTECT`), `valor_produto` e `entrada_minima` (nulos, sem backfill), refletidos no histórico.
-- [ ] 1.4 `produtos/services/opcoes_preco.py`: `salvar_opcoes(produto, linhas, user)` (lista completa, criar/editar/desativar/apagar, ordem, duplicatas, espelho em `Produto.valor`/`entrada_cliente`, transação) e `atualizar_principal(produto, valor, entrada, user)`.
-- [ ] 1.5 Ligar os escritores atuais ao espelho: `backoffice_api/catalogo` (corpo antigo), `api/serializers.py:ProdutoSerializer` (`/api/produtos/`) e `produtos/forms.py` (tela Django) passam por `atualizar_principal`.
-- [ ] 1.6 `vendas/services/preco.py:preco_da_analise(analise)` (congelados ou produto).
-- [ ] 1.7 Testes: migração de dados (ida e volta, produto sem valor, entrada > valor), constraints, `salvar_opcoes` (criar, editar, reordenar, remover usada → inativa, remover não usada → apagada, opção de outro produto, duplicata), espelho em todos os escritores, `preco_da_analise` (com e sem congelados).
+- [x] 1.1 `produtos/models.py`: `OpcaoPreco(Base)` com `produto`, `valor`, `entrada_minima`, `ordem`, `ativo`, `HistoricalRecords`, `CheckConstraint`s e índice `(produto, ativo, ordem)`; `Produto.opcao_principal` e `OpcaoPreco.repasse` (propriedades). Conferir a versão do MySQL de produção (sem índice parcial: duplicata validada no serviço).
+- [x] 1.2 Migração de esquema `produtos/00xx_opcaopreco` e migração de dados reversível (uma opção por produto com `valor > 0`; log dos produtos com `entrada_cliente > valor`; `bulk_create` em lotes).
+- [x] 1.3 `vendas/models.py` + migração: `AnaliseCreditoCliente.opcao_preco` (FK nula, `PROTECT`), `valor_produto` e `entrada_minima` (nulos, sem backfill), refletidos no histórico.
+- [x] 1.4 `produtos/services/opcoes_preco.py`: `salvar_opcoes(produto, linhas, user)` (lista completa, criar/editar/desativar/apagar, ordem, duplicatas, espelho em `Produto.valor`/`entrada_cliente`, transação) e `atualizar_principal(produto, valor, entrada, user)`.
+- [x] 1.5 Ligar os escritores atuais ao espelho: `backoffice_api/catalogo` (corpo antigo), `api/serializers.py:ProdutoSerializer` (`/api/produtos/`) e `produtos/forms.py` (tela Django) passam por `atualizar_principal`.
+- [x] 1.6 `vendas/services/preco.py:preco_da_analise(analise)` (congelados ou produto).
+- [x] 1.7 Testes: migração de dados (ida e volta, produto sem valor, entrada > valor), constraints, `salvar_opcoes` (criar, editar, reordenar, remover usada → inativa, remover não usada → apagada, opção de outro produto, duplicata), espelho em todos os escritores, `preco_da_analise` (com e sem congelados).
 
 ## 2. PR 2 — credfacil: regras, APIs e PDFs
 

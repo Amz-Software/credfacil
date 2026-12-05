@@ -512,6 +512,16 @@ class AnaliseCreditoCliente(Base):
     # Entrada informada pelo operador (editável no fluxo iPhone; mínimo = produto.entrada_cliente)
     entrada_informada = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, verbose_name='Entrada informada pelo operador')
 
+    # Opção de preço escolhida e os valores dela congelados na escolha: editar o catálogo depois
+    # não muda o combinado. Leitura só por `vendas/services/preco.py:preco_da_analise`
+    # (análise antiga, sem congelados, cai no produto).
+    opcao_preco = models.ForeignKey(
+        'produtos.OpcaoPreco', on_delete=models.PROTECT, related_name='analises_credito',
+        null=True, blank=True, verbose_name='Opção de preço',
+    )
+    valor_produto = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, verbose_name='Preço do produto (congelado)')
+    entrada_minima = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, verbose_name='Entrada mínima (congelada)')
+
     # Número autenticador (visível/editável apenas por ANALISTA e ADMINISTRADOR)
     numero_autenticador = models.ForeignKey(
         'vendas.NumeroAutenticador',

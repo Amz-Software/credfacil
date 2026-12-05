@@ -1,4 +1,8 @@
+from decimal import Decimal
+
 from django.db import models
+from simple_history.models import HistoricalRecords
+
 from vendas.models import Base
 
 class Marca(Base):
@@ -68,6 +72,15 @@ class Produto(Base):
             return self.produto_vendas.filter(venda__loja_id=loja_id, venda__is_deleted=False).count()
         return None
     
+    @property
+    def opcao_principal(self) -> 'OpcaoPreco | None':
+        """Primeira opção de preço ativa por (ordem, pk); None se o produto não tiver nenhuma."""
+        cache = getattr(self, '_prefetched_objects_cache', {})
+        if 'opcoes_preco' in cache:
+            ativas = [opcao for opcao in cache['opcoes_preco'] if opcao.ativo]
+            return min(ativas, key=lambda opcao: (opcao.ordem, opcao.pk), default=None)
+        return self.opcoes_preco.filter(ativo=True).order_by('ordem', 'pk').first()
+
     def __str__(self):
         return f"{self.nome} ({self.codigo})"
     
@@ -78,6 +91,43 @@ class Produto(Base):
         permissions = (
             ('view_all_produtos', 'Can view all produtos'),
         )
+
+
+class OpcaoPreco(Base):
+    """Uma condição de venda do produto: preço de venda + entrada mínima.
+
+    Gravada só por `produtos/services/opcoes_preco.py`, que também mantém `Produto.valor` e
+    `Produto.entrada_cliente` como espelho da opção principal (a primeira ativa pela ordem).
+    O repasse (`valor - entrada_minima`) é calculado, nunca gravado. Par (valor, entrada_minima)
+    repetido entre as ativas é recusado no serviço (o MySQL não tem índice único parcial).
+    """
+
+    produto = models.ForeignKey('produtos.Produto', on_delete=models.CASCADE, related_name='opcoes_preco')
+    valor = models.DecimalField(max_digits=10, decimal_places=2, verbose_name='Valor de venda')
+    entrada_minima = models.DecimalField(max_digits=10, decimal_places=2, verbose_name='Entrada mínima')
+    ordem = models.PositiveSmallIntegerField(default=1, verbose_name='Ordem')
+    ativo = models.BooleanField(default=True, verbose_name='Ativa')
+    history = HistoricalRecords()
+
+    @property
+    def repasse(self) -> Decimal:
+        return self.valor - self.entrada_minima
+
+    def __str__(self):
+        return f'{self.produto_id} — R$ {self.valor} / entrada R$ {self.entrada_minima}'
+
+    class Meta:
+        ordering = ['produto', 'ordem', 'pk']
+        verbose_name = 'Opção de preço'
+        verbose_name_plural = 'Opções de preço'
+        constraints = [
+            models.CheckConstraint(check=models.Q(valor__gt=0), name='opcaopreco_valor_positivo'),
+            models.CheckConstraint(check=models.Q(entrada_minima__gte=0), name='opcaopreco_entrada_nao_negativa'),
+            models.CheckConstraint(
+                check=models.Q(entrada_minima__lte=models.F('valor')), name='opcaopreco_entrada_ate_valor'
+            ),
+        ]
+        indexes = [models.Index(fields=['produto', 'ativo', 'ordem'], name='opcaopreco_prod_ativo_ordem')]
 
 
 class Parcelamento(Base):
