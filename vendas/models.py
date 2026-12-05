@@ -208,9 +208,9 @@ class Loja(Base):
 
     REPASSES_DIAS = (6, 16, 26)
 
-    def produtos_permitidos_qs(self, require_stock=False):
+    def produtos_permitidos_qs(self, require_stock=False, somente_ativos=True):
         Produto = apps.get_model('produtos', 'Produto')
-        qs = Produto.objects.filter(ativo=True)
+        qs = Produto.objects.filter(ativo=True) if somente_ativos else Produto.objects.all()
 
         if not self.pode_vender_iphone:
             qs = qs.filter(is_iphone=False)

@@ -80,7 +80,7 @@ def _validar(entrada) -> None:
 
 
 def _produtos_da_requisicao(view):
-    return produtos_visiveis(view.request.user, lojas_para_filtro(view)).select_related(
+    return produtos_visiveis(view.request.user, lojas_para_filtro(view), loja_escolhida(view)).select_related(
         'marca', 'tipo', 'criado_por', 'modificado_por'
     )
 

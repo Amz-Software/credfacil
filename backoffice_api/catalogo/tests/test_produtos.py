@@ -1,5 +1,6 @@
 """Produtos: permissões, escopo de loja, validações, auditoria, simulação e PDF."""
 import re
+from unittest import mock
 
 from backoffice_api.tests.pdf import A2_PAISAGEM, tamanho_da_pagina
 from backoffice_api.tests.fabricas import cliente_logado, criar_loja, criar_usuario
@@ -59,6 +60,19 @@ class ListaDeProdutosTests(ProdutosBase):
         self.assertEqual(ids(cliente.get(URL_PRODUTOS)), todos)
         self.assertEqual(ids(cliente.get(URL_PRODUTOS, {'ativo': 'nao'})), {self.inativo.pk})
         self.assertErro(cliente.get(URL_PRODUTOS, {'ativo': 'talvez'}), 400, 'validacao', 'ativo')
+
+    def test_ver_todos_com_loja_escolhida_ve_so_os_dela_inclusive_inativos(self):
+        cliente = cliente_logado(criar_usuario('admin', permissoes=VER_TODOS, lojas=(self.loja_a,)))
+        da_loja = {self.produto.pk, self.inativo.pk}
+        self.assertEqual(ids(cliente.get(URL_PRODUTOS, HTTP_X_LOJA=str(self.loja_a.pk))), da_loja)
+        self.assertEqual(ids(cliente.get(URL_PRODUTOS, {'ativo': 'nao'}, HTTP_X_LOJA=str(self.loja_a.pk))), {self.inativo.pk})
+
+    def test_ver_todos_global_com_loja_escolhida_exclui_produto_de_outra_loja(self):
+        user = criar_usuario('global', permissoes=VER_TODOS + ('vendas.can_view_all_stores',))
+        cliente = cliente_logado(user)
+        todos = {self.produto.pk, self.inativo.pk, self.da_loja_b.pk, self.bloqueado.pk, self.iphone.pk}
+        self.assertEqual(ids(cliente.get(URL_PRODUTOS, HTTP_X_LOJA='todas')), todos)
+        self.assertEqual(ids(cliente.get(URL_PRODUTOS, HTTP_X_LOJA=str(self.loja_b.pk))), {self.da_loja_b.pk})
 
     def test_sem_ver_todos_o_filtro_de_inativos_e_ignorado(self):
         cliente = cliente_logado(criar_usuario('vend', permissoes=VER, lojas=(self.loja_a,)))
@@ -209,6 +223,14 @@ class RelatorioPDFTests(ProdutosBase):
         self.assertEqual(resposta.status_code, 200)
         self.assertEqual(resposta['Content-Type'], 'application/pdf')
         self.assertTrue(resposta.content.startswith(b'%PDF'))
+
+    def test_pdf_de_quem_ve_todos_respeita_a_loja_escolhida(self):
+        user = criar_usuario('admin', permissoes=VER_TODOS, lojas=(self.loja_a,))
+        with mock.patch('backoffice_api.catalogo.views.produtos.gerar_pdf_produtos', return_value=b'%PDF-1.4') as gerar:
+            resposta = cliente_logado(user).get(self.URL_PDF, HTTP_X_LOJA=str(self.loja_a.pk))
+        self.assertEqual(resposta.status_code, 200)
+        enviados = {produto.pk for produto in gerar.call_args.args[0]}
+        self.assertEqual(enviados, {self.produto.pk, self.inativo.pk})
 
     def test_pdf_aceita_papel_e_recusa_papel_invalido(self):
         cliente = cliente_logado(criar_usuario('vend', permissoes=VER, lojas=(self.loja_a,)))
