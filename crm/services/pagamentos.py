@@ -2,11 +2,16 @@
 from datetime import date
 from decimal import Decimal
 
+from django.db.models import Exists, OuterRef
+
 from crm.models import ConfiguracaoCRM
 
 MAX_PAGAMENTOS_NO_TEXTO = 5
 # Crediário próprio: as parcelas que o cliente paga. ENTRADA (paga na loja) fica de fora.
 TIPO_CREDFACIL = 'IPX'
+# Filtro de `Pagamento` que ainda pode ter parcela a pagar (ver `pagamentos_em_aberto`).
+EM_ABERTO = {'venda__is_deleted': False, 'tipo_pagamento__nome__iexact': TIPO_CREDFACIL,
+             'quitado': False, 'desativado': False, 'devolucao': False}
 
 
 def formatar_reais(valor: Decimal) -> str:
@@ -42,6 +47,7 @@ def _resumo_pagamento(pagamento, hoje: date) -> dict | None:
         'parcelas_atrasadas': len(atrasadas),
         'total_atrasado': f'{sum((p.valor_restante for p in atrasadas), Decimal("0")):.2f}',
         'em_confirmacao': sum(1 for p in abertas if p.pagamento_efetuado),
+        'mais_prazo': pagamento.mais_prazo,
         'proxima': None if proxima is None else {
             'numero': proxima.numero_parcela, 'valor': f'{proxima.valor_restante:.2f}',
             'vencimento': proxima.data_vencimento.isoformat(),
@@ -61,11 +67,20 @@ def pagamentos_em_aberto(clientes):
     from vendas.models import Pagamento
 
     return (Pagamento.objects
-            .filter(venda__cliente__in=list(clientes), venda__is_deleted=False,
-                    tipo_pagamento__nome__iexact=TIPO_CREDFACIL,
-                    quitado=False, desativado=False, devolucao=False)
+            .filter(venda__cliente__in=list(clientes), **EM_ABERTO)
             .select_related('venda__loja').prefetch_related('parcelas_pagamento')
             .order_by('venda__data_venda'))
+
+
+def existe_mais_prazo():
+    """Exists para anotar/filtrar conversas: algum cliente vinculado tem compra IPX em aberto com "Mais prazo".
+
+    "Mais prazo" é marcado à mão (Contas a receber ou painel do CRM); a compra fica fora da cobrança automática.
+    """
+    from vendas.models import Pagamento
+
+    return Exists(Pagamento.objects.filter(
+        venda__cliente__conversas_whatsapp=OuterRef('pk'), mais_prazo=True, **EM_ABERTO))
 
 
 def pagamentos_do_cliente(clientes):

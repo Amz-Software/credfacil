@@ -40,6 +40,7 @@ def item_lista(conversa: Conversa, agora=None) -> dict:
         'janela': {'aberta': resumo['janela_aberta'], 'expira_em': resumo['janela_expira_em']},
         # Nomes dos clientes só no painel (lá o escopo de lojas é aplicado).
         'total_clientes': len(resumo['clientes']),
+        'mais_prazo': bool(getattr(conversa, '_mais_prazo', False)),
     }
 
 

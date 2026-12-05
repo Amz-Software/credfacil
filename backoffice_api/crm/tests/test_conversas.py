@@ -83,6 +83,39 @@ class ListaTests(CrmApiTestCase):
         self.assertEqual(ids('cliente'), {sozinha.pk})
         self.assertEqual(api.get(url('conversas/'), {'fila': 'todas', 'categoria': 'outra'}).status_code, 400)
 
+    def test_mais_prazo_no_item_e_no_filtro(self):
+        from datetime import date, timedelta
+
+        from crm.tests.fabrica_cobranca import criar_cliente, criar_parcelas
+        from vendas.models import Loja, Pagamento
+
+        loja = Loja.objects.create(nome='Loja Teste')
+        vencimento = date.today() + timedelta(days=5)
+        com_prazo = criar_cliente(loja, 'Cliente Prazo', '91988880020', '00000000020')
+        quitado = criar_cliente(loja, 'Cliente Quitado', '91988880021', '00000000021')
+        sem_marca = criar_cliente(loja, 'Cliente Normal', '91988880022', '00000000022')
+        pagamentos = {c.pk: criar_parcelas(c, self.atendente, [vencimento])[0].pagamento_id
+                      for c in (com_prazo, quitado, sem_marca)}
+        Pagamento.objects.filter(pk=pagamentos[com_prazo.pk]).update(mais_prazo=True)
+        # Conta quitada com a marca antiga não conta: não há mais o que cobrar.
+        Pagamento.objects.filter(pk=pagamentos[quitado.pk]).update(mais_prazo=True, quitado=True)
+        conversas = {}
+        for final, cliente in (('20', com_prazo), ('21', quitado), ('22', sem_marca)):
+            conversas[cliente.pk] = self.receber('Oi', telefone=f'55919999900{final}').conversa
+            conversas[cliente.pk].clientes.add(cliente)
+        sem_cliente = self.receber('Oi', telefone='5591999990023').conversa
+        api = self.api()
+
+        todas = api.get(url('conversas/'), {'fila': 'todas'}).json()['results']
+        filtradas = api.get(url('conversas/'), {'fila': 'todas', 'mais_prazo': 'true'}).json()
+
+        self.assertEqual({c['id']: c['mais_prazo'] for c in todas}, {
+            conversas[com_prazo.pk].pk: True, conversas[quitado.pk].pk: False,
+            conversas[sem_marca.pk].pk: False, sem_cliente.pk: False,
+        })
+        self.assertEqual([c['id'] for c in filtradas['results']], [conversas[com_prazo.pk].pk])
+        self.assertEqual(filtradas['contadores']['todas'], 4)  # filtro não mexe nos contadores das filas
+
     def test_paginacao(self):
         for final in range(3):
             self.receber('Oi', telefone=f'559199999000{final}')

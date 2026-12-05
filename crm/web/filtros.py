@@ -1,4 +1,4 @@
-"""Filtros da caixa de entrada: fila, situação, etiqueta, não lidas, busca e ordem."""
+"""Filtros da caixa de entrada: fila, situação, etiqueta, não lidas, "Mais prazo", busca e ordem."""
 from dataclasses import dataclass
 from urllib.parse import urlencode
 
@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from crm.apresentacao import EPOCA
 from crm.models import Conversa, Mensagem, TentativaContato
+from crm.services.pagamentos import existe_mais_prazo
 from crm.telefone import somente_digitos
 from crm.web.base import inteiro_ou_none
 
@@ -46,6 +47,7 @@ class Filtros:
     busca: str = ''
     ordem: str = 'recentes'
     categoria: str = ''
+    mais_prazo: bool = False
 
     @classmethod
     def do_request(cls, params: QueryDict) -> 'Filtros':
@@ -62,6 +64,7 @@ class Filtros:
             busca=(params.get('q') or '').strip()[:100],
             ordem=ordem if ordem in dict(ORDENS) else 'recentes',
             categoria=categoria if categoria in dict(CATEGORIAS) else '',
+            mais_prazo=params.get('mais_prazo') == '1',
         )
 
     def querystring(self, **trocas) -> str:
@@ -70,6 +73,7 @@ class Filtros:
             'fila': self.fila, 'situacao': self.situacao, 'etiqueta': self.etiqueta or '',
             'nao_lidas': '1' if self.nao_lidas else '', 'q': self.busca,
             'ordem': '' if self.ordem == 'recentes' else self.ordem, 'categoria': self.categoria,
+            'mais_prazo': '1' if self.mais_prazo else '',
         }
         valores.update(trocas)
         return urlencode({chave: valor for chave, valor in valores.items() if valor not in ('', None)})
@@ -136,6 +140,8 @@ def filtrar_conversas(filtros: Filtros, usuario):
         qs = qs.filter(nao_lidas__gt=0)
     if filtros.categoria:
         qs = qs.filter(filtro_categoria(filtros.categoria))
+    if filtros.mais_prazo:
+        qs = qs.filter(existe_mais_prazo())
     if filtros.busca:
         qs = qs.filter(_filtro_busca(filtros.busca))
     if filtros.ordem == 'espera':
