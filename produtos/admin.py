@@ -1,6 +1,9 @@
 from django.contrib import admin
 
 # Register your models here.
+from django import forms
+
+from .services.opcoes_preco import atualizar_principal, conferir_principal
 from .models import CorProduto, EstadoProduto, Fabricante, MemoriaProduto, Produto, TipoProduto, Marca
 
 class AdminBase(admin.ModelAdmin):
@@ -27,10 +30,30 @@ class FabricanteAdmin(AdminBase):
 class MemoriaProdutoAdmin(AdminBase):
     pass
 
+class ProdutoAdminForm(forms.ModelForm):
+    class Meta:
+        model = Produto
+        fields = '__all__'
+
+    def clean(self):
+        cleaned_data = super().clean()
+        produto = self.instance if self.instance.pk else None
+        erros = conferir_principal(produto, cleaned_data.get('valor'), cleaned_data.get('entrada_cliente'))
+        for campo, mensagens in erros.items():
+            self.add_error(campo, mensagens)
+        return cleaned_data
+
+
 @admin.register(Produto)
 class ProdutoAdmin(AdminBase):
+    form = ProdutoAdminForm
     list_display = ('nome', 'loja', 'ativo')
     search_fields = ('nome',)
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if not change or {'valor', 'entrada_cliente'} & set(form.changed_data):
+            atualizar_principal(obj, obj.valor, obj.entrada_cliente, user=request.user)
 
 @admin.register(TipoProduto)
 class TipoProdutoAdmin(AdminBase):

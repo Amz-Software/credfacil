@@ -16,6 +16,7 @@ from vendas.models import (
     Venda,
 )
 from produtos.models import Parcelamento, Produto, TipoProduto, Marca
+from produtos.serializers import PrecoPelaPrincipalMixin
 from vendas.models import ProdutoVenda, Pagamento
 
 
@@ -367,7 +368,9 @@ class TipoProdutoSerializer(serializers.ModelSerializer):
 
 
 
-class ProdutoSerializer(serializers.ModelSerializer):
+class ProdutoSerializer(PrecoPelaPrincipalMixin, serializers.ModelSerializer):
+    """`valor`/`entrada_cliente` gravam a opção de preço principal (ver `PrecoPelaPrincipalMixin`)."""
+
     tipo = TipoProdutoSerializer(read_only=True)
     marca = MarcaSerializer(read_only=True)
     tipo_id = serializers.PrimaryKeyRelatedField(

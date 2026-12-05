@@ -6,6 +6,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from produtos.models import Marca, Parcelamento, Produto, TipoProduto
+from produtos.serializers import PrecoPelaPrincipalMixin
 from vendas.models import Loja
 
 from .servicos import simulacao_do_detalhe
@@ -159,8 +160,11 @@ class CatalogoProdutoDetalheSerializer(CatalogoProdutoListaSerializer):
         return CatalogoSimulacaoSerializer(simulacao_do_detalhe(obj)).data
 
 
-class CatalogoProdutoEntradaSerializer(serializers.ModelSerializer):
-    """Criação/edição. `marca` só entre as marcas visíveis (contexto `marcas`)."""
+class CatalogoProdutoEntradaSerializer(PrecoPelaPrincipalMixin, serializers.ModelSerializer):
+    """Criação/edição. `marca` só entre as marcas visíveis (contexto `marcas`).
+
+    `valor`/`entrada_cliente` gravam a opção de preço principal (ver `PrecoPelaPrincipalMixin`).
+    """
 
     valor = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=ZERO, allow_null=True, required=False
@@ -190,7 +194,7 @@ class CatalogoProdutoEntradaSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {'entrada_cliente': ['A entrada mínima não pode ser maior que o valor base.']}
             )
-        return attrs
+        return super().validate(attrs)
 
 
 # --- tipos de produto -------------------------------------------------------------------------

@@ -1,8 +1,10 @@
 from typing import Any
 from django import forms
+from django.db import transaction
 from django_select2.forms import Select2MultipleWidget
 
 from produtos.models import *
+from produtos.services.opcoes_preco import atualizar_principal, conferir_principal
 
 
 class ProdutoForms(forms.ModelForm):
@@ -43,14 +45,27 @@ class ProdutoForms(forms.ModelForm):
                 field.widget.attrs['disabled'] = True
 
 
+    def clean(self):
+        cleaned_data = super().clean()
+        produto = self.instance if self.instance.pk else None
+        erros = conferir_principal(produto, cleaned_data.get('valor'), cleaned_data.get('entrada_cliente'))
+        for campo, mensagens in erros.items():
+            self.add_error(campo, mensagens)
+        return cleaned_data
+
     def save(self, commit=True):
+        """Com `commit`, `valor`/`entrada_cliente` gravam a opção de preço principal (espelho)."""
         instance = super().save(commit=False)
         if self.user:  
             if not instance.pk: 
                 instance.criado_por = self.user
             instance.modificado_por = self.user 
         if commit:
-            instance.save()
+            novo = instance.pk is None
+            with transaction.atomic():
+                instance.save()
+                if novo or {'valor', 'entrada_cliente'} & set(self.changed_data):
+                    atualizar_principal(instance, instance.valor, instance.entrada_cliente, user=self.user)
         return instance
     
     
