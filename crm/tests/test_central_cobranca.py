@@ -203,7 +203,7 @@ class AgendaTests(CentralBase):
 
         Pagamento.objects.filter(pk=self.pagamento.pk).update(mais_prazo=False)
         self.assertEqual(self.motivos(self.projetar()[0]), {})
-        self.assertEqual(self.previstos(self.projetar()[0]), {(parcela.pk, Tipo.AVISO_ANTES)})
+        self.assertEqual(self.previstos(self.projetar()[0]), {(parcela.pk, 'antes')})
 
     def test_domingo_passa_o_aviso_para_o_proximo_dia_de_envio(self):
         domingo = self.hoje + timedelta(days=(6 - self.hoje.weekday()) % 7 or 7)
