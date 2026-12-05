@@ -1,3 +1,5 @@
+from django.db.models import Prefetch
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from core.uploads import validar_documento
@@ -15,9 +17,10 @@ from vendas.models import (
     PreAnaliseRapida,
     Venda,
 )
-from produtos.models import Parcelamento, Produto, TipoProduto, Marca
+from produtos.models import OpcaoPreco, Parcelamento, Produto, TipoProduto, Marca
 from produtos.serializers import PrecoPelaPrincipalMixin
 from vendas.models import ProdutoVenda, Pagamento
+from vendas.services.preco import preco_da_analise
 
 
 class LojaSerializer(serializers.ModelSerializer):
@@ -202,6 +205,9 @@ class AnaliseCreditoClienteSerializer(serializers.ModelSerializer):
     imei_ultimos_digitos_vendedor = serializers.CharField(read_only=True)
     venda_gerada = serializers.SerializerMethodField()
     numero_autenticador_detail = serializers.SerializerMethodField()
+    # Preço e entrada mínima da análise (congelados da opção; análise antiga: os do produto).
+    valor_produto = serializers.SerializerMethodField()
+    entrada_minima = serializers.SerializerMethodField()
 
     class Meta:
         model = AnaliseCreditoCliente
@@ -225,6 +231,9 @@ class AnaliseCreditoClienteSerializer(serializers.ModelSerializer):
             "produto",
             "produto_nome",
             "produto_is_iphone",
+            "opcao_preco",
+            "valor_produto",
+            "entrada_minima",
             "marca",
             "marca_nome",
             "imei",
@@ -247,6 +256,15 @@ class AnaliseCreditoClienteSerializer(serializers.ModelSerializer):
 
     def get_venda_gerada(self, obj):
         return bool(obj.venda_id)
+
+    @extend_schema_field(serializers.DecimalField(max_digits=10, decimal_places=2, allow_null=True))
+    def get_valor_produto(self, obj):
+        valor, _ = preco_da_analise(obj)
+        return None if valor is None else f"{valor:.2f}"
+
+    @extend_schema_field(serializers.DecimalField(max_digits=10, decimal_places=2))
+    def get_entrada_minima(self, obj):
+        return f"{preco_da_analise(obj)[1]:.2f}"
 
     def get_numero_autenticador_detail(self, obj):
         request = self.context.get("request")
@@ -368,8 +386,28 @@ class TipoProdutoSerializer(serializers.ModelSerializer):
 
 
 
+# Opções de preço ativas, em ordem, num atributo próprio (não mexe no cache de `opcoes_preco`).
+PREFETCH_OPCOES_ATIVAS = Prefetch(
+    "opcoes_preco",
+    queryset=OpcaoPreco.objects.filter(ativo=True).order_by("ordem", "pk"),
+    to_attr="opcoes_preco_ativas",
+)
+
+
+class OpcaoPrecoVendedorSerializer(serializers.ModelSerializer):
+    """Opção de preço para o vendedor: sem o repasse (dado do lojista/backoffice)."""
+
+    class Meta:
+        model = OpcaoPreco
+        fields = ["id", "valor", "entrada_minima", "ordem"]
+        read_only_fields = fields
+
+
 class ProdutoSerializer(PrecoPelaPrincipalMixin, serializers.ModelSerializer):
-    """`valor`/`entrada_cliente` gravam a opção de preço principal (ver `PrecoPelaPrincipalMixin`)."""
+    """`valor`/`entrada_cliente` gravam a opção de preço principal (ver `PrecoPelaPrincipalMixin`).
+
+    `opcoes_preco` (só leitura): as opções ativas, em ordem; a primeira é a principal.
+    """
 
     tipo = TipoProdutoSerializer(read_only=True)
     marca = MarcaSerializer(read_only=True)
@@ -388,10 +426,24 @@ class ProdutoSerializer(PrecoPelaPrincipalMixin, serializers.ModelSerializer):
         write_only=True,
     )
 
+    opcoes_preco = serializers.SerializerMethodField()
+
     class Meta:
         model = Produto
         fields = "__all__"
         read_only_fields = ["codigo"]
+
+    def update(self, instance, validated_data):
+        produto = super().update(instance, validated_data)
+        produto.__dict__.pop("opcoes_preco_ativas", None)  # prefetch de antes da gravação
+        return produto
+
+    @extend_schema_field(OpcaoPrecoVendedorSerializer(many=True))
+    def get_opcoes_preco(self, obj):
+        opcoes = getattr(obj, "opcoes_preco_ativas", None)
+        if opcoes is None:
+            opcoes = obj.opcoes_preco.filter(ativo=True).order_by("ordem", "pk")
+        return OpcaoPrecoVendedorSerializer(opcoes, many=True).data
 
 
 class ProdutoVendaSerializer(serializers.ModelSerializer):
@@ -591,6 +643,10 @@ class SolicitacaoCreditoInputSerializer(serializers.Serializer):
     data_pagamento = serializers.CharField()
     numero_parcelas = serializers.CharField()
     entrada_informada = serializers.DecimalField(max_digits=10, decimal_places=2, required=False, allow_null=True)
+    opcao_preco = serializers.IntegerField(
+        required=False, allow_null=True,
+        help_text="Opcional. Opção de preço ativa do produto. Ausente: a principal (produto novo ou alterado) ou a já gravada.",
+    )
     analise_online = serializers.BooleanField(required=False)
     comodato = serializers.BooleanField(
         required=False, help_text="Opcional. Aparelho de comodato: a venda não tem repasse ao lojista."

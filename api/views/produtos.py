@@ -1,7 +1,7 @@
 """Catálogo: produtos, parcelamentos e marcas."""
 import logging
 
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiParameter, OpenApiTypes
 from rest_framework import viewsets
 from rest_framework.decorators import action
@@ -9,8 +9,8 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from api.permissions import ProdutoPermission
-from api.serializers import MarcaSerializer, ParcelamentoSerializer, ProdutoSerializer
-from produtos.models import Marca, Parcelamento, Produto
+from api.serializers import PREFETCH_OPCOES_ATIVAS, MarcaSerializer, ParcelamentoSerializer, ProdutoSerializer
+from produtos.models import Marca, OpcaoPreco, Parcelamento, Produto
 from vendas.models import Loja
 
 
@@ -48,6 +48,11 @@ class ProdutoViewSet(viewsets.ModelViewSet):
                     Q(marca__isnull=True) |
                     Q(marca__lojas_permitidas__isnull=True)
                 ).distinct()
+            if self.action == "list":
+                # Lista de venda: produto sem opção de preço ativa não pode ser vendido.
+                queryset = queryset.filter(
+                    Exists(OpcaoPreco.objects.filter(produto=OuterRef("pk"), ativo=True))
+                )
 
         search = self.request.query_params.get("search")
         marca = self.request.query_params.get("marca")
@@ -56,7 +61,7 @@ class ProdutoViewSet(viewsets.ModelViewSet):
         if marca:
             queryset = queryset.filter(marca_id=marca)
 
-        return queryset.order_by("nome")
+        return queryset.prefetch_related(PREFETCH_OPCOES_ATIVAS).order_by("nome")
 
     @extend_schema(
         parameters=[
@@ -174,5 +179,7 @@ class MarcaViewSet(viewsets.ModelViewSet):
         if search:
             queryset = queryset.filter(nome__icontains=search)
 
-        serializer = ProdutoSerializer(queryset.order_by("nome"), many=True)
+        serializer = ProdutoSerializer(
+            queryset.prefetch_related(PREFETCH_OPCOES_ATIVAS).order_by("nome"), many=True
+        )
         return Response(serializer.data)

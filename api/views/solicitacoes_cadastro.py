@@ -411,7 +411,7 @@ class CadastroDeSolicitacaoMixin:
         # imutável para QUALQUER usuário (inclusive quem tem can_edit_finished_sale).
         # As demais abas continuam editáveis para quem tem permissão.
         if venda_gerada:
-            CAMPOS_ABA_PRODUTO = ["produto", "data_pagamento", "numero_parcelas", "entrada_informada"]
+            CAMPOS_ABA_PRODUTO = ["produto", "opcao_preco", "data_pagamento", "numero_parcelas", "entrada_informada"]
             campos_bloqueados = [
                 campo
                 for campo in CAMPOS_ABA_PRODUTO

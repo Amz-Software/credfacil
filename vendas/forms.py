@@ -1,3 +1,5 @@
+import copy
+
 from django import forms
 from django.db.models import OuterRef, Exists
 from accounts.models import User
@@ -5,6 +7,8 @@ from accounts.permissions import user_is_analista_or_admin
 from estoque.models import Estoque, EstoqueImei
 from produtos.models import Marca, Produto, Parcelamento
 from .models import *
+from .services.opcao_preco import ErroDeCampo, congelar_opcao, resolver_opcao_da_analise, validar_entrada_da_opcao
+from .services.preco import preco_da_analise
 from django_select2.forms import Select2Widget, ModelSelect2Widget, Select2MultipleWidget
 from django_select2.forms import ModelSelect2MultipleWidget, HeavySelect2Widget
 from collections import OrderedDict
@@ -637,6 +641,11 @@ class AnaliseCreditoClienteForm(NumeroParcelasChoicesMixin, forms.ModelForm):
         initial='False',
     )
 
+    # Opção de preço do produto (id). Opcional: ausente = a principal (produto novo/alterado) ou a
+    # já gravada (produto inalterado). Resolvida e congelada na análise por
+    # `vendas/services/opcao_preco.py`; não é campo do Meta porque a gravação é feita no `save`.
+    opcao_preco = forms.IntegerField(required=False, label='Opção de preço', widget=forms.HiddenInput)
+
     class Meta:
         model = AnaliseCreditoCliente
         # removido 'observacao' do formulário para não ser preenchido pelo vendedor
@@ -736,6 +745,11 @@ class AnaliseCreditoClienteForm(NumeroParcelasChoicesMixin, forms.ModelForm):
                 self.fields['numero_parcelas'].disabled = False
                 self.fields['data_pagamento'].disabled = False
                 self.fields['analise_online'].disabled = False
+
+        # A opção acompanha o produto: quem não pode trocar o produto não troca a opção.
+        self.fields['opcao_preco'].initial = self.instance.opcao_preco_id if self.instance else None
+        self.fields['opcao_preco'].disabled = self.fields['produto'].disabled
+        self._opcao_resolvida = None
     
     def clean(self):
         cleaned_data = super().clean()
@@ -751,7 +765,43 @@ class AnaliseCreditoClienteForm(NumeroParcelasChoicesMixin, forms.ModelForm):
             if not allowed_qs.filter(pk=produto.pk).exists():
                 self.add_error('produto', 'Este modelo nao esta liberado para esta loja.')
 
+        if produto and 'produto' not in self.errors:
+            self._resolver_opcao_preco(cleaned_data, produto)
         return cleaned_data
+
+    def _resolver_opcao_preco(self, cleaned_data, produto):
+        """Opção de preço da análise e trava da entrada em [mínima, preço] da opção.
+
+        Na edição a trava só roda quando produto, opção ou entrada mudam, para não bloquear a
+        edição de outros campos numa solicitação antiga.
+        """
+        atual = self.instance if self.instance.pk else None
+        alterados = set(self.changed_data)
+        opcao_id = cleaned_data.get('opcao_preco')
+        if atual is not None and 'produto' in alterados and opcao_id == atual.opcao_preco_id:
+            opcao_id = None  # a opção gravada é do produto anterior: vale a principal do novo
+        try:
+            opcao = resolver_opcao_da_analise(produto, opcao_id, atual)
+        except ErroDeCampo as erro:
+            self.add_error(erro.campo, erro.mensagem)
+            return
+        self._opcao_resolvida = opcao
+
+        if atual is not None and not alterados & {'produto', 'opcao_preco', 'entrada_informada'}:
+            return
+        simulada = copy.copy(atual) if atual is not None else AnaliseCreditoCliente()
+        simulada.produto = produto
+        congelar_opcao(simulada, opcao)
+        valor, entrada_minima = preco_da_analise(simulada)
+        try:
+            validar_entrada_da_opcao(cleaned_data.get('entrada_informada'), valor, entrada_minima)
+        except ErroDeCampo as erro:
+            self.add_error(erro.campo, erro.mensagem)
+
+    def save(self, commit=True):
+        """Congela na análise a opção escolhida (preço e entrada mínima) antes de gravar."""
+        congelar_opcao(self.instance, self._opcao_resolvida)
+        return super().save(commit=commit)
 class AnaliseCreditoClienteImeiForm(NumeroParcelasChoicesMixin, forms.ModelForm):
     produto = ProdutoChoiceField(
         queryset=Produto.objects.filter(ativo=True),
