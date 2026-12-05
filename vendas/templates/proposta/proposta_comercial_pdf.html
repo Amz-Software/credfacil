@@ -1,0 +1,48 @@
+{% extends "components/report_base.html" %}
+{% comment %}
+  Proposta comercial do vendedor (POST /api/solicitacoes/proposta-pdf/).
+  Só a proposta: loja, data, aparelho e valores. Nunca dados do cliente ou da análise.
+{% endcomment %}
+
+{% block report_title %}Proposta comercial{% endblock %}
+
+{% block report_page_size %}A4 portrait{% endblock %}
+
+{% block report_head %}
+    body { font-size: 11pt; }
+    .proposta-data { color: #555; margin-bottom: 14px; }
+    .proposta-titulo { font-size: 18pt; font-weight: 700; color: #2B2C40; margin: 4px 0 4px; }
+    .proposta-aparelho { font-size: 13pt; font-weight: 700; color: #2B2C40; margin-bottom: 18px; }
+    table.valores { table-layout: auto; }
+    table.valores th { width: 45%; background: #FFF6D6; font-size: 11pt; }
+    table.valores td { text-align: right; font-size: 12pt; font-weight: 700; }
+    table.valores tr.parcelas td { font-size: 14pt; }
+    .nota { font-size: 8.5pt; color: #555; margin-top: 10px; }
+{% endblock %}
+
+{% block report_content %}
+  <div class="proposta-titulo">Proposta comercial</div>
+  <div class="proposta-data">{{ loja.nome }} · {{ data|date:"d/m/Y" }}</div>
+
+  <div class="proposta-aparelho">{{ proposta.produto.nome }}</div>
+
+  <table class="valores">
+    <tbody>
+      <tr><th>Preço de venda</th><td>R$ {{ proposta.preco|floatformat:"2g" }}</td></tr>
+      <tr><th>Entrada</th><td>R$ {{ proposta.entrada|floatformat:"2g" }}</td></tr>
+      <tr><th>Total financiado</th><td>R$ {{ proposta.total_financiado|floatformat:"2g" }}</td></tr>
+      <tr class="parcelas">
+        <th>Parcelas</th>
+        <td>{{ proposta.numero_parcelas }} parcela{{ proposta.numero_parcelas|pluralize }} de R$ {{ proposta.valor_parcela|floatformat:"2g" }}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="nota">
+    Proposta sujeita à análise de crédito. Valores válidos na data de emissão.
+  </div>
+{% endblock %}
+
+{% block report_footer %}
+  <div class="ipix-report-footer">Emitido em {{ data|date:"d/m/Y" }}</div>
+{% endblock %}

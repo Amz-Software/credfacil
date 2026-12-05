@@ -33,7 +33,8 @@ class SolicitacaoCreditoPermission(BasePermission):
 
         if action in ("list", "retrieve", "kpis", "log_consulta_serasa"):
             return user.has_perm("vendas.view_cliente")
-        if action == "create":
+        # A proposta comercial em PDF é o passo anterior à criação da solicitação.
+        if action in ("create", "proposta_pdf"):
             return user.has_perm("vendas.add_cliente")
         if action in ("update", "partial_update", "imei_telefone", "configurar_icloud"):
             return user.has_perm("vendas.change_cliente")

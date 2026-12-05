@@ -395,6 +395,7 @@ POST   /api/solicitacoes/{id}/confirmar-app/    Confirmar instalação do app
 POST   /api/solicitacoes/{id}/configurar-icloud/         Configurar iCloud (vendedor)
 POST   /api/solicitacoes/{id}/analista-confirm-icloud/   Confirmar iCloud (analista)
 POST   /api/solicitacoes/{id}/informar-imei-analise/     Analista informa IMEI
+POST   /api/solicitacoes/proposta-pdf/                   PDF da proposta comercial (só gera; nada é gravado)
 ```
 
 ### Web Push (avisos no celular do vendedor)

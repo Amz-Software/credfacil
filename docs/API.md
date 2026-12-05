@@ -806,6 +806,59 @@ Permissao minima:
 
 Payload: vazio.
 
+### `POST /api/solicitacoes/proposta-pdf/`
+
+Gera o PDF da **proposta comercial** da etapa Produto da nova solicitacao (botao "Gerar PDF" ao lado de
+"Proximo"). So gera o arquivo: nao grava nada (nem cliente, nem solicitacao) e nao envia nada; o vendedor
+envia o PDF depois.
+
+Permissao minima: `vendas.add_cliente` (a mesma de criar solicitacao).
+
+Payload (JSON):
+
+```json
+{
+  "produto": 12,
+  "entrada": "300.00",
+  "numero_parcelas": 10,
+  "loja": 3
+}
+```
+
+| Campo | Obrigatorio | Regra |
+|-------|-------------|-------|
+| `produto` | sim | Precisa estar disponivel para a loja (`Loja.produtos_permitidos_qs`: ativo, nao bloqueado, marca liberada, iPhone so se a loja vende iPhone). |
+| `entrada` | nao | Padrao: entrada minima do produto. Entre a entrada minima e o preco de venda. |
+| `numero_parcelas` | sim | Inteiro de 1 a 120 com `Parcelamento` cadastrado para a marca do produto. |
+| `loja` | nao | Padrao: loja da sessao, loja principal do usuario ou a unica loja dele. O usuario precisa estar vinculado a loja (usuario ou gerente), exceto com `vendas.can_view_all_stores`. |
+
+Os valores sao **recalculados no servidor** com a mesma regra da geracao da venda; qualquer valor
+enviado alem desses campos e ignorado:
+
+```
+preco            = produto.valor
+total_financiado = (preco - entrada) x (1 + Parcelamento.porcentagem_juros / 100)
+valor_parcela    = total_financiado / numero_parcelas   (centavos)
+```
+
+Resposta `200`: `application/pdf` (A4 retrato, `Content-Disposition: inline; filename="proposta-<produto>.pdf"`)
+com titulo "Proposta comercial", nome da loja, data de hoje, aparelho, preco de venda, entrada, total
+financiado e "N parcelas de R$ X". Sem dados do cliente, iCloud, juros, desconto ou dados internos.
+
+Erros: o corpo e sempre JSON (com `Accept: application/pdf` o `Content-Type` do erro vem como
+`application/pdf`, entao o front deve olhar o status HTTP, nao o `Content-Type`):
+
+| Status | Quando | Corpo |
+|--------|--------|-------|
+| 400 | campo ausente/invalido | `{"detail": "Erros de validacao.", "errors": {"numero_parcelas": ["..."]}}` |
+| 400 | entrada fora da faixa, parcelas sem `Parcelamento` na marca, produto sem valor/marca, loja nao identificada | `{"detail": "mensagem"}` |
+| 401/403 | sem autenticacao ou sem `vendas.add_cliente` | `{"detail": "..."}` |
+| 403 | loja informada (corpo, query ou sessao) a que o usuario nao esta vinculado | `{"detail": "Sem acesso a loja informada."}` |
+| 404 | produto inexistente ou nao disponivel para a loja | `{"detail": "Produto não disponível para esta loja."}` |
+
+Exemplo no front (axios): `api.post('/solicitacoes/proposta-pdf/', corpo, { responseType: 'blob' })`;
+em erro, o `blob` contem o JSON acima.
+
 ### Mapeamento do dropdown da tela de clientes (fluxo de solicitacao)
 
 Itens do dropdown enviado no front correspondem aos seguintes endpoints da API:
