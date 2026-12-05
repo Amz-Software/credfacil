@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from dateutil.relativedelta import relativedelta
 from django.test import TestCase
+from django.utils import timezone
 
 from backoffice_api.tests.fabricas import cliente_logado, criar_loja, criar_usuario
 from vendas.models import Parcela
@@ -49,6 +50,28 @@ class EditarParcelaTests(TestCase):
         registro = ultima_auditoria('parcela_editada')
         self.assertEqual(registro.motivo, 'PIX')
         self.assertIn('pago', registro.dados['alteracoes'])
+
+    def test_recusar_informe_limpa_sinalizacao_e_data_informada(self):
+        informada = date.today()
+        Parcela.objects.filter(pk=self.parcela.pk).update(
+            pagamento_efetuado=True, pagamento_efetuado_em=timezone.now(), data_pagamento=informada)
+        resposta = self._cliente().patch(
+            url_parcela(self.parcela), {'pagamento_efetuado': False, 'motivo': 'Não pagou'}, format='json')
+        self.assertEqual(resposta.status_code, 200)
+        self.assertFalse(resposta.json()['pagamento_efetuado'])
+        self.parcela.refresh_from_db()
+        self.assertFalse(self.parcela.pagamento_efetuado)
+        self.assertIsNone(self.parcela.pagamento_efetuado_em)
+        self.assertIsNone(self.parcela.data_pagamento)
+        self.assertFalse(self.parcela.pago)
+        registro = ultima_auditoria('parcela_editada')
+        self.assertIn('pagamento_efetuado', registro.dados['alteracoes'])
+        self.assertIn('data_pagamento', registro.dados['alteracoes'])
+
+    def test_nao_permite_marcar_informe_de_pagamento(self):
+        resposta = self._cliente().patch(url_parcela(self.parcela), {'pagamento_efetuado': True}, format='json')
+        self.assertEqual(resposta.status_code, 400)
+        self.assertIn('pagamento_efetuado', resposta.json()['erro']['campos'])
 
     def test_vencimento_exige_permissao_propria(self):
         novo = (self.parcela.data_vencimento + timedelta(days=5)).isoformat()

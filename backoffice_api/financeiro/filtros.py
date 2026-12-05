@@ -97,7 +97,8 @@ def _filtrar_situacoes(queryset: QuerySet, situacoes: list[str]) -> QuerySet:
         if situacao not in FILTROS_SITUACAO:
             raise _erro_campo('situacao', f'Use um destes valores: {", ".join(FILTROS_SITUACAO)}.')
         if situacao == FILTRO_PAGAMENTO_EFETUADO:
-            queryset = queryset.filter(existe_parcela(pagamento_efetuado=True))
+            # Sinalizado = o cliente informou o pagamento e ele ainda não foi contabilizado.
+            queryset = queryset.filter(existe_parcela(pagamento_efetuado=True, pago=False))
         else:
             queryset = queryset.filter(**{situacao: True})
     return queryset
