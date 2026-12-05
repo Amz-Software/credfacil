@@ -8,7 +8,7 @@ from django.http import QueryDict
 from django.utils import timezone
 
 from crm.apresentacao import EPOCA
-from crm.models import Conversa, Mensagem
+from crm.models import Conversa, Mensagem, TentativaContato
 from crm.telefone import somente_digitos
 from crm.web.base import inteiro_ou_none
 
@@ -19,6 +19,20 @@ FILAS = (
     ('todas', 'Todas'),
 )
 FILA_PADRAO = 'minhas'
+# Recortes da fila Automático (e de Todas): o que a conversa recebeu do sistema.
+CATEGORIAS = (
+    ('boas_vindas', 'Boas-vindas'),
+    ('venc_1', 'Vencimento dia 1'),
+    ('venc_10', 'Vencimento dia 10'),
+    ('venc_20', 'Vencimento dia 20'),
+    ('cliente', 'Conversas de cliente'),
+)
+DIAS_VENCIMENTO = {'venc_1': 1, 'venc_10': 10, 'venc_20': 20}
+TIPOS_AVISO_VENCIMENTO = (
+    TentativaContato.Tipo.AVISO_ANTES, TentativaContato.Tipo.AVISO_DIA, TentativaContato.Tipo.AVISO_APOS,
+    TentativaContato.Tipo.AVISO_INSISTENCIA, TentativaContato.Tipo.DISPARO,
+)
+ORIGENS_AUTOMATICAS = (Mensagem.Origem.COMPRA, Mensagem.Origem.COBRANCA)
 ORDENS = (('recentes', 'Mais recentes'), ('espera', 'Maior espera'))
 MIN_BUSCA_TEXTO = 3
 
@@ -31,6 +45,7 @@ class Filtros:
     nao_lidas: bool = False
     busca: str = ''
     ordem: str = 'recentes'
+    categoria: str = ''
 
     @classmethod
     def do_request(cls, params: QueryDict) -> 'Filtros':
@@ -38,6 +53,7 @@ class Filtros:
         situacao = params.get('situacao', '')
         etiqueta = params.get('etiqueta', '')
         ordem = params.get('ordem', 'recentes')
+        categoria = params.get('categoria', '')
         return cls(
             fila=fila if fila in dict(FILAS) else FILA_PADRAO,
             situacao=situacao if situacao in Conversa.Situacao.values else '',
@@ -45,6 +61,7 @@ class Filtros:
             nao_lidas=params.get('nao_lidas') == '1',
             busca=(params.get('q') or '').strip()[:100],
             ordem=ordem if ordem in dict(ORDENS) else 'recentes',
+            categoria=categoria if categoria in dict(CATEGORIAS) else '',
         )
 
     def querystring(self, **trocas) -> str:
@@ -52,7 +69,7 @@ class Filtros:
         valores = {
             'fila': self.fila, 'situacao': self.situacao, 'etiqueta': self.etiqueta or '',
             'nao_lidas': '1' if self.nao_lidas else '', 'q': self.busca,
-            'ordem': '' if self.ordem == 'recentes' else self.ordem,
+            'ordem': '' if self.ordem == 'recentes' else self.ordem, 'categoria': self.categoria,
         }
         valores.update(trocas)
         return urlencode({chave: valor for chave, valor in valores.items() if valor not in ('', None)})
@@ -67,6 +84,21 @@ def filtro_fila(fila: str, usuario) -> Q:
         return Q(modo=Conversa.Modo.AGUARDANDO) | Q(modo=Conversa.Modo.HUMANO, assumida_por__isnull=True)
     if fila == 'automatico':
         return Q(modo=Conversa.Modo.AUTOMATICO)
+    return Q()
+
+
+def filtro_categoria(categoria: str) -> Q:
+    """Recorte pelo que o sistema mandou: compra confirmada (boas-vindas), aviso de um vencimento (dia 1/10/20,
+    pelo vencimento da parcela avisada) ou conversa sem mensagem automática de compra/cobrança."""
+    automaticas = Exists(Mensagem.objects.filter(conversa_id=OuterRef('pk'), origem__in=ORIGENS_AUTOMATICAS))
+    if categoria == 'boas_vindas':
+        return Q(Exists(Mensagem.objects.filter(conversa_id=OuterRef('pk'), origem=Mensagem.Origem.COMPRA)))
+    if categoria in DIAS_VENCIMENTO:
+        return Q(Exists(TentativaContato.objects.filter(
+            mensagem__conversa_id=OuterRef('pk'), tipo__in=TIPOS_AVISO_VENCIMENTO,
+            parcela__data_vencimento__day=DIAS_VENCIMENTO[categoria])))
+    if categoria == 'cliente':
+        return ~Q(automaticas)
     return Q()
 
 
@@ -102,6 +134,8 @@ def filtrar_conversas(filtros: Filtros, usuario):
             conversa_id=OuterRef('pk'), etiqueta_id=filtros.etiqueta)))
     if filtros.nao_lidas:
         qs = qs.filter(nao_lidas__gt=0)
+    if filtros.categoria:
+        qs = qs.filter(filtro_categoria(filtros.categoria))
     if filtros.busca:
         qs = qs.filter(_filtro_busca(filtros.busca))
     if filtros.ordem == 'espera':

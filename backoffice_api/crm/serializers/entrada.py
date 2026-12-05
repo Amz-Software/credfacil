@@ -9,7 +9,7 @@ from rest_framework import serializers
 
 from crm.models import LIMITE_TEXTO, Conversa
 from crm.services import midias, organizacao
-from crm.web.filtros import FILA_PADRAO, FILAS, ORDENS
+from crm.web.filtros import CATEGORIAS, FILA_PADRAO, FILAS, ORDENS
 
 from .base import CrmSerializer
 
@@ -40,6 +40,9 @@ class FiltrosConversasSerializer(CrmSerializer):
     situacao = serializers.ChoiceField(choices=Conversa.Situacao.values, required=False, allow_blank=True)
     etiqueta = serializers.IntegerField(required=False, min_value=1)
     nao_lidas = serializers.BooleanField(required=False, default=False)
+    categoria = serializers.ChoiceField(choices=[valor for valor, _ in CATEGORIAS], required=False, allow_blank=True,
+                                        help_text='Recorte do que o sistema enviou: boas_vindas, venc_1, venc_10, venc_20 '
+                                                  'ou cliente (sem mensagem automática de compra/cobrança).')
     busca = serializers.CharField(required=False, allow_blank=True, max_length=LIMITE_BUSCA)
     ordenar = serializers.ChoiceField(choices=[valor for valor, _ in ORDENS], default=ORDEM_PADRAO,
                                       help_text='recentes (última mensagem) ou espera (abertas primeiro, maior espera).')
