@@ -126,7 +126,7 @@ class QuitarView(DetalheMixin, ContasAReceberBaseView):
             raise PermissionDenied(MENSAGEM_FORCAR_SO_ADMIN)
         resultado = confirmar_quitacao(pagamento, request.user, forcar=forcar)
         if resultado is not None:  # None = já estava quitada (repetição): nada a auditar
-            self.auditar('pagamento_quitado', objeto=pagamento, motivo=entrada.validated_data['motivo'],
+            self.auditar('pagamento_quitado', objeto=pagamento, motivo=entrada.validated_data.get('motivo', ''),
                          dados=resultado)
         return self.resposta_detalhe(pk)
 

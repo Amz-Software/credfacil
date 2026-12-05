@@ -106,7 +106,7 @@ class ComprovanteEntradaSerializer(serializers.Serializer):
 
 
 class QuitacaoEntradaSerializer(serializers.Serializer):
-    motivo = campo_motivo(obrigatorio=True)
+    motivo = campo_motivo(obrigatorio=False)
     # Só administrador: quita todas as parcelas em aberto sem o cliente ter informado o pagamento.
     forcar = serializers.BooleanField(required=False, default=False)
 

@@ -152,10 +152,23 @@ class QuitacaoTests(TestCase):
         self.assertEqual(cliente.post(url(self.conta, 'quitar/'), {'motivo': 'Cliente pagou'}, format='json')
                          .status_code, 403)
 
-    def test_motivo_obrigatorio(self):
+    def test_motivo_curto_e_aceito(self):
+        Parcela.objects.filter(pagamento=self.conta, numero_parcela=3).update(pagamento_efetuado=True)
         resposta = self.cliente.post(url(self.conta, 'quitar/'), {'motivo': 'ok'}, format='json')
-        self.assertEqual(resposta.status_code, 400)
-        self.assertIn('motivo', resposta.json()['erro']['campos'])
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(ultima_auditoria('pagamento_quitado').motivo, 'ok')
+
+    def test_quita_sem_o_campo_motivo_e_audita(self):
+        Parcela.objects.filter(pagamento=self.conta, numero_parcela=3).update(pagamento_efetuado=True)
+        resposta = self.cliente.post(url(self.conta, 'quitar/'), {}, format='json')
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(ultima_auditoria('pagamento_quitado').motivo, '')
+
+    def test_quita_com_motivo_vazio_e_audita(self):
+        Parcela.objects.filter(pagamento=self.conta, numero_parcela=3).update(pagamento_efetuado=True)
+        resposta = self.cliente.post(url(self.conta, 'quitar/'), {'motivo': ''}, format='json')
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(ultima_auditoria('pagamento_quitado').motivo, '')
 
     def test_sem_parcela_aguardando_recebe_422(self):
         resposta = self.cliente.post(url(self.conta, 'quitar/'), {'motivo': 'Cliente pagou'}, format='json')
