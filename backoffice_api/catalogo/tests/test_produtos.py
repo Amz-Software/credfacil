@@ -8,7 +8,7 @@ from produtos.models import Produto
 from .base import URL, CatalogoTestCase, criar_marca, criar_parcelamento, criar_produto, ids
 
 URL_PRODUTOS = f'{URL}/produtos/'
-CAMPOS_LISTA = {'id', 'codigo', 'nome', 'valor', 'entrada_cliente', 'marca', 'tipo', 'is_iphone', 'ativo'}
+CAMPOS_LISTA = {'id', 'codigo', 'nome', 'valor', 'entrada_cliente', 'marca', 'tipo', 'is_iphone', 'ativo', 'opcoes_preco'}
 VER = ('produtos.view_produto',)
 VER_TODOS = ('produtos.view_produto', 'produtos.view_all_produtos')
 

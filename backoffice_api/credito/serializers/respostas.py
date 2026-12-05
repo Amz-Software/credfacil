@@ -61,6 +61,14 @@ class CreditoLogSerasaRespostaSerializer(serializers.Serializer):
     aberto_em = serializers.DateTimeField()
 
 
+class CreditoOpcaoPrecoOpcaoSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    valor = serializers.CharField()
+    entrada_minima = serializers.CharField()
+    ordem = serializers.IntegerField()
+    ativo = serializers.BooleanField(help_text='Inativa só aparece se for a gravada na análise.')
+
+
 class CreditoProdutoOpcaoSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     nome = serializers.CharField(help_text='Rótulo do form (nome, marca e entrada).')
@@ -68,6 +76,7 @@ class CreditoProdutoOpcaoSerializer(serializers.Serializer):
     is_iphone = serializers.BooleanField()
     valor = serializers.CharField(allow_null=True)
     entrada_cliente = serializers.CharField(allow_null=True)
+    opcoes_preco = CreditoOpcaoPrecoOpcaoSerializer(many=True)
 
 
 class CreditoAutenticadorOpcaoSerializer(serializers.Serializer):

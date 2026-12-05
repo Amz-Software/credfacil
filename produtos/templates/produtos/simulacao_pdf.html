@@ -34,7 +34,7 @@
       <tr>
         <td><span class="rotulo">Valor simulado</span><span class="valor">R$ {{ valor|floatformat:"2g" }}</span></td>
         <td><span class="rotulo">Entrada simulada</span><span class="valor">R$ {{ entrada|floatformat:"2g" }}</span></td>
-        <td><span class="rotulo">Valor no cadastro</span><span class="valor">{% if produto.valor %}R$ {{ produto.valor|floatformat:"2g" }}{% else %}—{% endif %}</span></td>
+        <td><span class="rotulo">Valor no cadastro</span><span class="valor">{% if valor_opcao %}R$ {{ valor_opcao|floatformat:"2g" }}{% else %}—{% endif %}</span></td>
         <td><span class="rotulo">Entrada mínima do produto</span><span class="valor">R$ {{ entrada_minima|floatformat:"2g" }}</span></td>
       </tr>
     </tbody>

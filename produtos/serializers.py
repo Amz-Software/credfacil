@@ -2,12 +2,22 @@
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Prefetch
 from rest_framework import serializers
 
+from produtos.models import OpcaoPreco
 from produtos.services.opcoes_preco import ErroOpcoesPreco, atualizar_principal, conferir_principal
 
 ZERO = Decimal('0')
 CAMPOS_PRECO = ('valor', 'entrada_cliente')
+
+# Opções de preço ativas, em ordem, num atributo próprio (`opcoes_preco_ativas`), sem mexer no
+# cache de `opcoes_preco` (usado por `Produto.opcao_principal` e pelo serviço de gravação).
+PREFETCH_OPCOES_ATIVAS = Prefetch(
+    'opcoes_preco',
+    queryset=OpcaoPreco.objects.filter(ativo=True).order_by('ordem', 'pk'),
+    to_attr='opcoes_preco_ativas',
+)
 
 
 class PrecoPelaPrincipalMixin:

@@ -62,6 +62,7 @@
         <th>Tipo</th>
         <th class="right">Valor Base</th>
         <th class="right">Entrada Mínima</th>
+        <th>Opções de preço (valor / entrada / repasse)</th>
         <th>Status</th>
       </tr>
     </thead>
@@ -80,6 +81,11 @@
         </td>
         <td class="right">
           R$ {{ produto.entrada_cliente|floatformat:2 }}
+        </td>
+        <td class="opcoes-preco">
+          {% for opcao in produto.opcoes_preco_ativas %}
+            <div>R$ {{ opcao.valor|floatformat:2 }} / R$ {{ opcao.entrada_minima|floatformat:2 }} / R$ {{ opcao.repasse|floatformat:2 }}</div>
+          {% empty %}—{% endfor %}
         </td>
         <td>
           {% if produto.ativo %}

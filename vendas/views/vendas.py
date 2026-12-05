@@ -30,6 +30,8 @@ from vendas.forms import (
     VendaForm,
 )
 from vendas.models import Loja, Pagamento, ProdutoVenda, TipoPagamento, Venda
+from vendas.services.preco import preco_da_analise
+from vendas.services.venda import analise_da_venda
 
 from .base import BaseView
 
@@ -318,6 +320,18 @@ class VendaEdicaoEspecialView(PermissionRequiredMixin, UpdateView):
 
         return True
 
+    def _preco_base(self, produto_base):
+        """(preço, entrada) do recálculo: venda gerada por análise usa o preço congelado da análise
+        e a entrada efetiva dela; venda manual (ou produto trocado), o cadastro do produto."""
+        if produto_base is None:
+            return None, None
+        analise = analise_da_venda(self.object)
+        if analise is not None and analise.produto_id == produto_base.pk:
+            valor, entrada_minima = preco_da_analise(analise)
+            entrada = analise.entrada_informada if analise.entrada_informada is not None else entrada_minima
+            return valor, entrada
+        return produto_base.valor, produto_base.entrada_cliente
+
     def _processar_pagamentos(self, formset, loja):
         pagamentos_modificados = formset.save(commit=False)
 
@@ -327,14 +341,15 @@ class VendaEdicaoEspecialView(PermissionRequiredMixin, UpdateView):
 
         entrada_base = None
         totais_parcelamento = {}
-        if produto_base and produto_base.valor:
-            entrada_base = produto_base.entrada_cliente * quantidade_base
+        valor_base, entrada_unitaria = self._preco_base(produto_base)
+        if produto_base and valor_base:
+            entrada_base = entrada_unitaria * quantidade_base
             marca = produto_base.marca
             parcelamentos_marca = {
                 p.qtd_vezes: p.porcentagem_juros
                 for p in Parcelamento.objects.filter(marca=marca)
             }
-            valor_financiado_base = (produto_base.valor - produto_base.entrada_cliente) * quantidade_base
+            valor_financiado_base = (valor_base - entrada_unitaria) * quantidade_base
             for qtd, juros in parcelamentos_marca.items():
                 totais_parcelamento[qtd] = valor_financiado_base + (valor_financiado_base * juros / 100)
 

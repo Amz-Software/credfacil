@@ -2,17 +2,18 @@
 
 A visibilidade reaproveita `Loja.produtos_permitidos_qs` (a mesma da tela Django e da
 API atual). A simulação pela tabela reaproveita `vendas.services.venda.calcular_valores_venda`
-e a simulação livre reaproveita `calcular_financiamento` (a mesma conta da geração da
+(com o preço e a entrada mínima da opção de preço escolhida; padrão: a principal) e a simulação livre reaproveita `calcular_financiamento` (a mesma conta da geração da
 venda), sem duplicar regra.
 """
 from decimal import Decimal
-from types import SimpleNamespace
 
 from django.db.models import Exists, OuterRef, Q, QuerySet
 
-from produtos.models import Marca, Parcelamento, Produto
+from produtos.models import Marca, OpcaoPreco, Parcelamento, Produto
 from vendas.models import Loja
 from vendas.services.erros import ErroDeNegocio
+from vendas.services.opcao_preco import analise_simulada
+from vendas.services.preco import preco_da_analise
 from vendas.services.venda import calcular_financiamento, calcular_valores_venda
 
 PERMISSAO_VER_TODOS_PRODUTOS = 'produtos.view_all_produtos'
@@ -54,49 +55,66 @@ def produtos_visiveis(user, lojas: QuerySet | None) -> QuerySet:
     return Produto.objects.filter(pk__in=ids)
 
 
-def _opcao(parcelamento: Parcelamento, produto: Produto, entrada: Decimal | None) -> dict:
-    analise = SimpleNamespace(
-        produto=produto, numero_parcelas=parcelamento.qtd_vezes, entrada_informada=entrada
-    )
+def _opcao(parcelamento: Parcelamento, produto: Produto, opcao: OpcaoPreco | None, entrada: Decimal | None) -> dict:
+    analise = analise_simulada(produto, opcao, numero_parcelas=parcelamento.qtd_vezes, entrada=entrada)
     valores = calcular_valores_venda(analise)
+    valor, _ = preco_da_analise(analise)
     return {
         'qtd_vezes': valores.parcelas,
         'porcentagem_juros': parcelamento.porcentagem_juros,
         'porcentagem_desconto': valores.porcentagem_desconto,
-        'valor_financiado': (produto.valor - valores.entrada).quantize(CENTAVOS),
+        'valor_financiado': (valor - valores.entrada).quantize(CENTAVOS),
         'valor_total': valores.valor_credfacil.quantize(CENTAVOS),
         'valor_parcela': (valores.valor_credfacil / valores.parcelas).quantize(CENTAVOS),
     }
 
 
-def simular_parcelas(produto: Produto, entrada: Decimal | None = None) -> dict:
-    """Opções de parcelamento do produto (tabela `Parcelamento` da marca).
+def _preco_da_opcao(produto: Produto, opcao: OpcaoPreco | None) -> tuple[Decimal | None, Decimal]:
+    """(valor, entrada mínima) da opção; sem opção, o cadastro do produto."""
+    if opcao is not None:
+        return opcao.valor, opcao.entrada_minima
+    return produto.valor, produto.entrada_cliente or ZERO
 
-    `entrada=None` usa a entrada mínima do produto. Levanta `ErroDeNegocio` se o
-    produto não tiver valor base ou se a entrada for menor que a mínima.
+
+def simular_parcelas(produto: Produto, entrada: Decimal | None = None, opcao: OpcaoPreco | None = None) -> dict:
+    """Opções de parcelamento do produto (tabela `Parcelamento` da marca) para uma opção de preço.
+
+    `opcao=None` usa a principal; `entrada=None` usa a entrada mínima da opção. Levanta
+    `ErroDeNegocio` se não houver preço ou se a entrada estiver fora de [mínima, preço].
+    `opcao` deve ser do produto (ver `vendas.services.opcao_preco.opcao_para_simular`).
     """
-    if not produto.valor:
+    if opcao is None:
+        opcao = produto.opcao_principal
+    valor, entrada_minima = _preco_da_opcao(produto, opcao)
+    if not valor:
         raise ErroDeNegocio('Produto sem valor base cadastrado.')
     parcelamentos = Parcelamento.objects.filter(marca=produto.marca, qtd_vezes__gt=0).order_by('qtd_vezes')
-    opcoes = [_opcao(parcelamento, produto, entrada) for parcelamento in parcelamentos]
+    opcoes = [_opcao(parcelamento, produto, opcao, entrada) for parcelamento in parcelamentos]
     aviso = None
     if not opcoes:
         marca = produto.marca.nome if produto.marca else 'sem marca'
         aviso = f"Nenhum parcelamento cadastrado para a marca '{marca}': o produto não pode ser financiado."
     return {
-        'valor': produto.valor,
-        'entrada': produto.entrada_cliente if entrada is None else entrada,
+        'opcao': opcao.pk if opcao else None,
+        'valor': valor,
+        'entrada': entrada_minima if entrada is None else entrada,
         'opcoes': opcoes,
         'aviso': aviso,
     }
 
 
-def simulacao_do_detalhe(produto: Produto) -> dict:
-    """Simulação com a entrada mínima; problemas de cadastro viram `aviso` (não erro)."""
+def simulacao_do_detalhe(produto: Produto, opcao: OpcaoPreco | None = None) -> dict:
+    """Simulação com a entrada mínima da opção (padrão: a principal); problemas de cadastro
+    viram `aviso` (não erro)."""
     try:
-        return simular_parcelas(produto)
+        return simular_parcelas(produto, opcao=opcao)
     except ErroDeNegocio as erro:
-        return {'valor': produto.valor, 'entrada': produto.entrada_cliente, 'opcoes': [], 'aviso': erro.mensagem}
+        opcao = opcao or produto.opcao_principal
+        valor, entrada_minima = _preco_da_opcao(produto, opcao)
+        return {
+            'opcao': opcao.pk if opcao else None,
+            'valor': valor, 'entrada': entrada_minima, 'opcoes': [], 'aviso': erro.mensagem,
+        }
 
 
 def _reais(valor: Decimal) -> str:
@@ -105,11 +123,11 @@ def _reais(valor: Decimal) -> str:
     return 'R$ ' + texto.replace(',', '_').replace('.', ',').replace('_', '.')
 
 
-def _avisos_da_simulacao_livre(produto: Produto, valor: Decimal, entrada: Decimal) -> list[str]:
+def _avisos_da_simulacao_livre(valor: Decimal, entrada: Decimal, entrada_minima: Decimal) -> list[str]:
     avisos = []
-    if entrada < produto.entrada_cliente:
+    if entrada < entrada_minima:
         avisos.append(
-            f'Entrada de {_reais(entrada)} abaixo da mínima do produto ({_reais(produto.entrada_cliente)}): '
+            f'Entrada de {_reais(entrada)} abaixo da mínima do produto ({_reais(entrada_minima)}): '
             'a venda não aceita esse valor.'
         )
     if entrada == valor:
@@ -124,16 +142,21 @@ def simular_livre(
     entrada: Decimal | None,
     porcentagem_desconto: Decimal | None,
     parcelamentos: list[dict],
+    opcao: OpcaoPreco | None = None,
 ) -> dict:
     """Simulação com valor, entrada, juros, parcelas e desconto informados; nada é gravado.
 
     Não consulta a tabela `Parcelamento` nem recusa entrada abaixo da mínima (vira aviso).
     `valor`/`entrada` ausentes usam o cadastro; `porcentagem_desconto` é o padrão das opções
     sem desconto próprio. As opções saem na ordem recebida. A entrada da API é validada no
-    serializer; aqui só se garante que a conta é possível.
+    serializer; aqui só se garante que a conta é possível. `opcao` (padrão: a principal) dá os
+    padrões de valor e entrada e a entrada mínima do aviso.
     """
-    valor = produto.valor if valor is None else valor
-    entrada = produto.entrada_cliente if entrada is None else entrada
+    if opcao is None:
+        opcao = produto.opcao_principal
+    valor_opcao, entrada_minima = _preco_da_opcao(produto, opcao)
+    valor = valor_opcao if valor is None else valor
+    entrada = entrada_minima if entrada is None else entrada
     if not valor or valor <= ZERO:
         raise ErroDeNegocio('Informe o valor do produto para simular.')
     if entrada < ZERO or entrada > valor:
@@ -157,11 +180,13 @@ def simular_livre(
         })
     return {
         'produto': produto,
+        'opcao': opcao.pk if opcao else None,
+        'valor_opcao': valor_opcao,
         'valor': valor,
         'entrada': entrada,
-        'entrada_minima': produto.entrada_cliente,
-        'entrada_abaixo_da_minima': entrada < produto.entrada_cliente,
-        'avisos': _avisos_da_simulacao_livre(produto, valor, entrada),
+        'entrada_minima': entrada_minima,
+        'entrada_abaixo_da_minima': entrada < entrada_minima,
+        'avisos': _avisos_da_simulacao_livre(valor, entrada, entrada_minima),
         'opcoes': opcoes,
     }
 

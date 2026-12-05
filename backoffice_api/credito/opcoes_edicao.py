@@ -2,7 +2,8 @@
 
 Lidas dos próprios forms de `vendas/forms.py` (os mesmos usados no PATCH), então a
 SPA mostra exatamente o que o servidor aceita: produtos permitidos para a loja da
-solicitação (mais o atual), parcelamentos cadastrados por marca e os números
+solicitação (mais o atual) com as opções de preço de cada um (ativas e a gravada na
+análise), parcelamentos cadastrados por marca e os números
 autenticadores ativos da loja (só para ANALISTA/ADMINISTRADOR).
 """
 from decimal import Decimal
@@ -21,8 +22,24 @@ def _dinheiro(valor) -> str | None:
     return str(Decimal(valor).quantize(CENTAVOS))
 
 
-def _produtos(campo) -> list[dict]:
-    produtos = campo.queryset.select_related('marca').order_by('nome')
+def _opcoes_preco(produto, opcao_gravada_id: int | None) -> list[dict]:
+    """Opções ativas em ordem, mais a gravada na análise (mesmo inativa, que continua aceita)."""
+    opcoes = [opcao for opcao in produto.opcoes_preco.all() if opcao.ativo or opcao.pk == opcao_gravada_id]
+    opcoes.sort(key=lambda opcao: (not opcao.ativo, opcao.ordem, opcao.pk))
+    return [
+        {
+            'id': opcao.pk,
+            'valor': _dinheiro(opcao.valor),
+            'entrada_minima': _dinheiro(opcao.entrada_minima),
+            'ordem': opcao.ordem,
+            'ativo': opcao.ativo,
+        }
+        for opcao in opcoes
+    ]
+
+
+def _produtos(campo, opcao_gravada_id: int | None = None) -> list[dict]:
+    produtos = campo.queryset.select_related('marca').prefetch_related('opcoes_preco').order_by('nome')
     return [
         {
             'id': produto.pk,
@@ -31,6 +48,7 @@ def _produtos(campo) -> list[dict]:
             'is_iphone': produto.is_iphone,
             'valor': _dinheiro(produto.valor),
             'entrada_cliente': _dinheiro(produto.entrada_cliente),
+            'opcoes_preco': _opcoes_preco(produto, opcao_gravada_id),
         }
         for produto in produtos
     ]
@@ -66,7 +84,7 @@ def opcoes_de_criacao(user) -> dict:
 
 
 def opcoes_do_formulario(form) -> dict:
-    produtos = _produtos(form.fields['produto'])
+    produtos = _produtos(form.fields['produto'], getattr(form.instance, 'opcao_preco_id', None))
     marcas = {produto['marca_id'] for produto in produtos if produto['marca_id']}
     return {
         'produtos': produtos,

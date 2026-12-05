@@ -499,7 +499,9 @@
               <div class="row" id="div-campos-produto" style="display:none;">
                 {% for field in form_analise_credito %}
                   {# entrada_informada: visível apenas para iPhone (JS controla) #}
-                  {% if field.html_name == 'entrada_informada' %}
+                  {% if field.is_hidden %}
+                  {{ field }}
+                  {% elif field.html_name == 'entrada_informada' %}
                   <div class="col-md-6" id="wrapper-entrada-informada" style="display:none;">
                     <div class="form-group">
                       <label for="{{ field.id_for_label }}" class="form-label">

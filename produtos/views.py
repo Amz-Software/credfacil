@@ -11,6 +11,7 @@ from django.db.models import Q
 from vendas.models import Loja
 from vendas.views import BaseView
 from .models import Marca, Parcelamento, Produto
+from .serializers import PREFETCH_OPCOES_ATIVAS
 
 class ProdutoListView(PermissionRequiredMixin, ListView):
     model = Produto
@@ -127,7 +128,7 @@ class ProdutoPDFView(PermissionRequiredMixin, View):
         if marca:
             queryset = queryset.filter(marca_id=marca)
 
-        produtos = queryset.select_related('marca', 'tipo').order_by('nome')
+        produtos = queryset.select_related('marca', 'tipo').prefetch_related(PREFETCH_OPCOES_ATIVAS).order_by('nome')
 
         html_str = render_to_string('produtos/produto_pdf.html', {
             'produtos': produtos,

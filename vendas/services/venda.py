@@ -13,6 +13,7 @@ from vendas.models import Caixa, Pagamento, ProdutoVenda, TipoPagamento, Venda
 
 from .erros import ErroDeNegocio
 from .parcelas import calcular_data_primeira_parcela, criar_parcelas
+from .preco import preco_da_analise
 
 logger = logging.getLogger(__name__)
 
@@ -103,19 +104,28 @@ def calcular_financiamento(valor: Decimal, entrada: Decimal, porcentagem_juros: 
 
 
 def calcular_valores_venda(analise) -> ValoresVenda:
-    """Valores da venda pela tabela `Parcelamento` da marca (mesma regra para todo produto)."""
+    """Valores da venda pela tabela `Parcelamento` da marca (mesma regra para todo produto).
+
+    Preço e entrada mínima vêm de `preco_da_analise` (os congelados da opção escolhida; análise
+    antiga, sem congelados, usa o produto). A entrada precisa estar em [mínima, preço].
+    """
     produto = analise.produto
     parcelas = int(analise.numero_parcelas)
-    if not produto.valor:
+    valor, entrada_minima = preco_da_analise(analise)
+    if not valor:
         raise _erro_edicao('Produto sem valor base cadastrado.')
 
     entrada = analise.entrada_informada
     if entrada is None:
-        entrada = produto.entrada_cliente
-    if entrada < produto.entrada_cliente:
+        entrada = entrada_minima
+    if entrada < entrada_minima:
         raise _erro_edicao(
             f'Entrada informada (R$ {entrada}) não pode ser menor que a entrada mínima '
-            f'do produto (R$ {produto.entrada_cliente}).'
+            f'do produto (R$ {entrada_minima}).'
+        )
+    if entrada > valor:
+        raise _erro_edicao(
+            f'Entrada informada (R$ {entrada}) não pode ser maior que o preço do produto (R$ {valor}).'
         )
 
     parcelamento = Parcelamento.objects.filter(marca=produto.marca, qtd_vezes=parcelas).first()
@@ -126,7 +136,7 @@ def calcular_valores_venda(analise) -> ValoresVenda:
         )
 
     valor_financiado, valor_credfacil = calcular_financiamento(
-        produto.valor, entrada, parcelamento.porcentagem_juros
+        valor, entrada, parcelamento.porcentagem_juros
     )
     return ValoresVenda(
         entrada=entrada,
@@ -245,18 +255,37 @@ def sincronizar_comodato_da_venda(venda: Venda, comodato: bool) -> None:
 
 
 def _valor_financiado(venda: Venda) -> Decimal:
-    valor_produtos = sum((item.produto.valor or 0) * item.quantidade for item in venda.itens_venda.all())
     entrada = sum(
         p.valor for p in venda.pagamentos.filter(tipo_pagamento__nome__iexact=TIPO_ENTRADA)
     )
-    return Decimal(valor_produtos) - Decimal(entrada)
+    return Decimal(valor_dos_produtos_da_venda(venda)) - Decimal(entrada)
+
+
+def analise_da_venda(venda: Venda):
+    """Análise de crédito que gerou a venda (None na venda manual)."""
+    return venda.analises_credito_venda.select_related('produto').order_by('pk').first()
+
+
+def valor_dos_produtos_da_venda(venda: Venda) -> Decimal:
+    """Preço dos produtos da venda. Item do produto da análise que gerou a venda: o preço da
+    análise (congelado); demais itens (venda manual, produto trocado): `Produto.valor`, como antes."""
+    analise = analise_da_venda(venda) if venda.pk else None
+    preco_analise = preco_da_analise(analise)[0] if analise is not None else None
+    total = Decimal('0')
+    for item in venda.itens_venda.all():
+        if analise is not None and item.produto_id == analise.produto_id:
+            valor = preco_analise
+        else:
+            valor = item.produto.valor
+        total += Decimal(valor or 0) * item.quantidade
+    return total
 
 
 def resumo_da_venda(analise) -> dict | None:
     """Prévia dos valores da venda que `gerar_venda_da_analise` vai criar (para o vendedor
     revisar com o cliente antes de gerar). None se ainda faltar dado para o cálculo.
 
-    No iPhone a entrada é declarada na hora de gerar: a prévia usa a mínima do produto.
+    No iPhone a entrada é declarada na hora de gerar: a prévia usa a mínima da análise.
     """
     if not analise.numero_parcelas:
         return None
@@ -268,7 +297,7 @@ def resumo_da_venda(analise) -> dict | None:
     valor_parcela = (valores.valor_credfacil / valores.parcelas).quantize(Decimal('0.01'))
     return {
         'produto': analise.produto.nome,
-        'valor_produto': str(analise.produto.valor),
+        'valor_produto': str(Decimal(preco_da_analise(analise)[0]).quantize(Decimal('0.01'))),
         'entrada': str(valores.entrada),
         'parcelas': valores.parcelas,
         'valor_parcela': str(valor_parcela),

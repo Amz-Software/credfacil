@@ -1,7 +1,7 @@
 """PDF da proposta comercial do vendedor (etapa Produto da nova solicitação).
 
-Só gera o arquivo: não grava nada nem envia para o cliente. Produto, entrada e parcelas
-vêm do navegador; preço, total financiado e parcela são recalculados aqui.
+Só gera o arquivo: não grava nada nem envia para o cliente. Produto, opção de preço (opcional,
+padrão: a principal), entrada e parcelas vêm do navegador; preço, total financiado e parcela são recalculados aqui.
 """
 from django.http import HttpResponse
 from drf_spectacular.utils import extend_schema, OpenApiTypes
@@ -17,6 +17,7 @@ from backoffice_api.catalogo.views.produtos import PDFRenderer
 from vendas.models import Loja
 from vendas.services import ErroDeNegocio
 from vendas.services.erros import NAO_ENCONTRADO, PROIBIDO
+from vendas.services.opcao_preco import ErroDeCampo, opcao_para_simular
 from vendas.services.proposta import calcular_proposta
 
 from .comum import _resposta_de_erro
@@ -44,8 +45,14 @@ class PropostaComercialMixin:
             produto = loja.produtos_permitidos_qs().select_related("marca").filter(pk=dados["produto"]).first()
             if produto is None:
                 raise ErroDeNegocio("Produto não disponível para esta loja.", codigo=NAO_ENCONTRADO)
+            opcao = opcao_para_simular(produto, dados.get("opcao_preco"))
             proposta = calcular_proposta(
-                produto, entrada=dados.get("entrada"), numero_parcelas=dados["numero_parcelas"],
+                produto, opcao=opcao, entrada=dados.get("entrada"), numero_parcelas=dados["numero_parcelas"],
+            )
+        except ErroDeCampo as erro:
+            campo = "entrada" if erro.campo == "entrada_informada" else erro.campo
+            return Response(
+                {"detail": erro.mensagem, "errors": {campo: [erro.mensagem]}}, status=erro.status_http,
             )
         except ErroDeNegocio as erro:
             return _resposta_de_erro(erro)

@@ -13,6 +13,7 @@ from django.db.models.functions import Coalesce
 from vendas.models import AnaliseCreditoCliente, Pagamento, PreAnaliseRapida, ProdutoVenda, Venda
 
 from .comum import (
+    DINHEIRO,
     EscopoRelatorio,
     filtrar_comodato,
     filtro_periodo,
@@ -24,6 +25,18 @@ from .comum import (
 )
 
 CAMPOS_TOTAIS = ('valor_total_calc', 'valor_entrada_calc', 'repasse_logista', 'qtd_itens_calc', 'comodato', 'valor_produtos_calc')
+
+
+def _itens_com_preco() -> QuerySet:
+    """Itens com o preço de `valor_dos_produtos_da_venda`: o congelado na análise que gerou a
+    venda (item do produto da análise); sem ele, `Produto.valor`."""
+    preco_analise = (
+        AnaliseCreditoCliente.objects.filter(venda=OuterRef('venda'), produto=OuterRef('produto'))
+        .order_by('pk').values('valor_produto')[:1]
+    )
+    return ProdutoVenda.objects.annotate(
+        preco_calc=Coalesce(Subquery(preco_analise, output_field=DINHEIRO), F('produto__valor'), output_field=DINHEIRO)
+    )
 
 
 def anotar_valores_da_venda(vendas: QuerySet) -> QuerySet:
@@ -42,7 +55,7 @@ def anotar_valores_da_venda(vendas: QuerySet) -> QuerySet:
         valor_contabilizado_calc=soma_relacionada(pagamentos.filter(tipo_pagamento__nao_contabilizar=False), 'venda', 'valor'),
         qtd_parcelas_calc=Coalesce(Subquery(qtd_parcelas, output_field=IntegerField()), Value(0)),
         qtd_itens_calc=Coalesce(Subquery(qtd_itens, output_field=IntegerField()), Value(0)),
-        valor_produtos_calc=soma_relacionada(ProdutoVenda.objects.all(), 'venda', F('produto__valor') * F('quantidade')),
+        valor_produtos_calc=soma_relacionada(_itens_com_preco(), 'venda', F('preco_calc') * F('quantidade')),
         bloqueada_calc=Exists(Pagamento.objects.filter(venda=OuterRef('pk'), bloqueado=True)),
     )
 

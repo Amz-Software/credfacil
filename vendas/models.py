@@ -441,8 +441,9 @@ class Venda(Base):
         """Valor do produto menos a entrada (= repasse ao lojista, exceto no comodato, que tem repasse 0)."""
         if not self.comodato:
             return self.repasse_logista
-        valor_produtos = sum((item.produto.valor or 0) * item.quantidade for item in self.itens_venda.all())
-        return valor_produtos - self.valor_entrada_cliente
+        from vendas.services.venda import valor_dos_produtos_da_venda
+
+        return valor_dos_produtos_da_venda(self) - self.valor_entrada_cliente
 
     @cached_property
     def juros(self):
