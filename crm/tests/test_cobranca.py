@@ -182,6 +182,46 @@ class ReguaTests(ReguaBase):
 
         self.assertEqual(self.rodar(), {})  # a parcela vencida há 10 dias também fica de fora
 
+    def _mais_prazo(self, ligado: bool) -> None:
+        from vendas.models import Pagamento
+
+        Pagamento.objects.filter(pk=self.pagamento.pk).update(mais_prazo=ligado)
+
+    def test_mais_prazo_nao_recebe_lembrete_antes_nem_depois_e_desmarcado_volta(self):
+        Parcela.objects.filter(pk=self.parcelas[1].pk).update(pago=True)
+        self.vencer_em(self.parcelas[2], 3)
+        self._mais_prazo(True)
+
+        self.assertEqual(self.rodar(), {})
+        self.assertFalse(TentativaContato.objects.exists())
+
+        self._mais_prazo(False)
+        self.assertEqual(self.rodar(), {Tipo.AVISO_ANTES: 1})
+
+    def test_mais_prazo_nao_recebe_aviso_de_atraso(self):
+        Parcela.objects.filter(pk=self.parcelas[1].pk).update(pago=True)
+        self.vencer_em(self.parcelas[2], -2)
+        self._mais_prazo(True)
+
+        self.assertEqual(self.rodar(), {})
+
+        self._mais_prazo(False)
+        self.assertEqual(self.rodar(), {Tipo.AVISO_APOS: 1})
+
+    def test_mais_prazo_nao_recebe_insistencia(self):
+        Parcela.objects.filter(pk=self.parcelas[2].pk).update(pago=True)
+        parcela = self.vencer_em(self.parcelas[1], -10)
+        telefone = contatos.para_aviso(self.cliente)
+        pedido = TentativaContato.objects.create(cliente=self.cliente, telefone=telefone, numero=telefone.telefone,
+                                                 tipo=Tipo.AVISO_APOS, parcela=parcela)
+        TentativaContato.objects.filter(pk=pedido.pk).update(criado_em=timezone.now() - timedelta(days=6))
+        self._mais_prazo(True)
+
+        self.assertEqual(self.rodar(), {})
+
+        self._mais_prazo(False)
+        self.assertEqual(self.rodar(), {Tipo.AVISO_INSISTENCIA: 1})
+
     def test_um_aviso_por_cliente_por_dia(self):
         self.vencer_em(self.parcelas[1], 0)
         self.vencer_em(self.parcelas[2], 3)

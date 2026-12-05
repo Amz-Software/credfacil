@@ -205,7 +205,8 @@ class _Projecao:
                 bons = bons_pagadores({p.pagamento.venda.cliente_id for p in candidatas}, estado.data)
             for parcela in candidatas:
                 bom = Motivo.BOM_PAGADOR if parcela.pagamento.venda.cliente_id in bons else ''
-                self._avaliar(estado, parcela, etapa.tipo, motivo_fixo=sem_modelo or bom)
+                prazo = Motivo.MAIS_PRAZO if parcela.pagamento.mais_prazo else ''
+                self._avaliar(estado, parcela, etapa.tipo, motivo_fixo=sem_modelo or prazo or bom)
 
     def _candidatas_insistencia(self) -> list:
         if self._base_insistencia is None:

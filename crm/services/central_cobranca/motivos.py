@@ -6,6 +6,7 @@ from crm.telefone import somente_digitos
 class Motivo:
     BOM_PAGADOR = 'bom_pagador'
     PAGAMENTO_INFORMADO = 'pagamento_informado'
+    MAIS_PRAZO = 'mais_prazo'
     JA_AVISADO_HOJE = 'ja_avisado_hoje'
     LIMITE_DIARIO = 'limite_diario'
     SEM_TELEFONE = 'sem_telefone_valido'
@@ -28,6 +29,7 @@ class Motivo:
     ROTULOS = {
         BOM_PAGADOR: 'Bom pagador (sem lembrete antecipado)',
         PAGAMENTO_INFORMADO: 'Pagamento informado, aguardando baixa',
+        MAIS_PRAZO: 'Mais prazo (sem cobrança automática)',
         JA_AVISADO_HOJE: 'Já recebe outro aviso no dia',
         LIMITE_DIARIO: 'Teto diário atingido (fica para o próximo dia)',
         SEM_TELEFONE: 'Sem telefone válido',
