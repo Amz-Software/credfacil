@@ -297,7 +297,7 @@ def resumo_da_venda(analise) -> dict | None:
     valor_parcela = (valores.valor_credfacil / valores.parcelas).quantize(Decimal('0.01'))
     return {
         'produto': analise.produto.nome,
-        'valor_produto': str(preco_da_analise(analise)[0]),
+        'valor_produto': str(Decimal(preco_da_analise(analise)[0]).quantize(Decimal('0.01'))),
         'entrada': str(valores.entrada),
         'parcelas': valores.parcelas,
         'valor_parcela': str(valor_parcela),

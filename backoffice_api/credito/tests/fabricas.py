@@ -10,6 +10,7 @@ from django.test import TestCase, override_settings
 from PIL import Image
 
 from produtos.models import Marca, Parcelamento, Produto
+from produtos.services.opcoes_preco import atualizar_principal
 from vendas.models import (
     AnaliseCreditoCliente,
     Cliente,
@@ -50,9 +51,12 @@ def criar_produto(*, nome='Galaxy', is_iphone=False, parcelas=(10,)) -> Produto:
         Parcelamento.objects.create(
             marca=marca, qtd_vezes=qtd, porcentagem_juros=Decimal('20'), porcentagem_desconto=Decimal('5'),
         )
-    return Produto.objects.create(
+    produto = Produto.objects.create(
         nome=nome, valor=Decimal('1200.00'), entrada_cliente=Decimal('200.00'), marca=marca, is_iphone=is_iphone,
     )
+    # Como os produtos de produção depois da migração: a opção de preço principal = valor/entrada.
+    atualizar_principal(produto, produto.valor, produto.entrada_cliente)
+    return produto
 
 
 def criar_solicitacao(loja, produto, *, nome='Maria Silva', cpf='12345678901', status='EA', criado_por=None,
