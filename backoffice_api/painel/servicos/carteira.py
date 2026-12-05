@@ -26,10 +26,21 @@ class Periodo:
     fim: date | None = None
 
 
-def vendas_das_lojas(lojas: QuerySet, comodato: bool | None = None) -> QuerySet:
-    """Vendas ativas das lojas; `comodato` True/False restringe às de comodato ou às comuns."""
+def vendas_das_lojas(lojas: QuerySet, comodato: bool | None = None, iphone: bool | None = None) -> QuerySet:
+    """Vendas ativas das lojas.
+
+    `comodato` True/False restringe às de comodato ou às comuns. `iphone` True = vendas com algum
+    produto `is_iphone`; False = vendas sem nenhum (como nos relatórios). O "com iPhone" usa subconsulta
+    para não repetir a venda que tem dois iPhones (as somas por loja agregam sobre este queryset).
+    """
     vendas = Venda.objects.filter(is_deleted=False, loja__in=lojas)
-    return vendas if comodato is None else vendas.filter(comodato=comodato)
+    if comodato is not None:
+        vendas = vendas.filter(comodato=comodato)
+    if iphone is True:
+        vendas = vendas.filter(pk__in=Venda.objects.filter(produtos__is_iphone=True).values('pk'))
+    elif iphone is False:
+        vendas = vendas.exclude(produtos__is_iphone=True)  # venda com algum iPhone não entra
+    return vendas
 
 
 def vendas_do_periodo(vendas: QuerySet, periodo: Periodo) -> QuerySet:

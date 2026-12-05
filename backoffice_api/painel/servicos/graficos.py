@@ -98,9 +98,10 @@ class ResultadoGraficos:
 
 def calcular_graficos(
     lojas: QuerySet, periodo: Periodo, *, incluir_mensal: bool, hoje: date | None = None, comodato: bool | None = None,
+    iphone: bool | None = None,
 ) -> ResultadoGraficos:
     hoje = hoje or timezone.now().date()
-    vendas = carteira.vendas_das_lojas(lojas, comodato)
+    vendas = carteira.vendas_das_lojas(lojas, comodato, iphone)
     parcelas = carteira.parcelas_ipx(vendas)
     do_periodo = [p for p in parcelas if carteira.no_periodo(p, periodo)]
     vendas_validas = {p.pagamento.venda_id for p in do_periodo}
