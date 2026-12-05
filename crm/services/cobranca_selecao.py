@@ -48,11 +48,16 @@ def _parcelas_abertas():
     return _parcelas_do_crediario().filter(pago=False, pagamento_efetuado=False)
 
 
+def _parcelas_cobraveis():
+    """Em aberto e sem \"Mais prazo\": só estas recebem cobrança automática (aviso, insistência)."""
+    return _parcelas_abertas().exclude(pagamento__mais_prazo=True)
+
+
 def _candidatas_da_etapa(etapa: Etapa, hoje: date, ativada_em: date, parcelas=None):
     """Parcelas (padrão: em aberto) cuja etapa cai em `hoje` e ainda não receberam esse aviso."""
     # Só etapas cujo dia é a partir da ativação: ligar a régua não recupera avisos "atrasados".
     inicio = max(hoje - timedelta(days=etapa.ultimo_dia), ativada_em - timedelta(days=etapa.primeiro_dia))
-    return ((_parcelas_abertas() if parcelas is None else parcelas)
+    return ((_parcelas_cobraveis() if parcelas is None else parcelas)
             .filter(data_vencimento__gte=inicio, data_vencimento__lte=hoje - timedelta(days=etapa.primeiro_dia))
             .exclude(avisos_crm__tipo=etapa.tipo)
             .order_by('data_vencimento', 'pk'))

@@ -193,6 +193,18 @@ class AgendaTests(CentralBase):
         ConfiguracaoCRM.objects.filter(pk=1).update(modelo_aviso_antes=None)
         self.assertEqual(self.motivos(self.projetar()[0]), {parcela.pk: Motivo.ETAPA_SEM_MODELO})
 
+    def test_mais_prazo_fica_de_fora_da_agenda_com_motivo(self):
+        from vendas.models import Pagamento
+
+        parcela = self.vencer_em(self.parcelas[2], 3)
+        Pagamento.objects.filter(pk=self.pagamento.pk).update(mais_prazo=True)
+        self.assertEqual(self.motivos(self.projetar()[0]), {parcela.pk: Motivo.MAIS_PRAZO})
+        self.assertEqual(self.previstos(self.projetar()[0]), set())
+
+        Pagamento.objects.filter(pk=self.pagamento.pk).update(mais_prazo=False)
+        self.assertEqual(self.motivos(self.projetar()[0]), {})
+        self.assertEqual(self.previstos(self.projetar()[0]), {(parcela.pk, Tipo.AVISO_ANTES)})
+
     def test_domingo_passa_o_aviso_para_o_proximo_dia_de_envio(self):
         domingo = self.hoje + timedelta(days=(6 - self.hoje.weekday()) % 7 or 7)
         parcela = self.vencer_em(self.parcelas[2], (domingo - self.hoje).days + 3)  # janela "antes": dom a ter

@@ -29,7 +29,7 @@ from crm.services.central_cobranca import janela, teto
 from crm.services.conversas import ConflitoCRM, conversa_do_telefone
 from crm.services.cobranca_selecao import (  # noqa: F401 — reexportados (relatórios, agenda, testes)
     ETAPAS, JANELA_QUITACAO, MIN_PARCELAS_BOM_PAGADOR, Etapa, _candidatas_da_etapa, _parcelas_abertas,
-    _parcelas_do_crediario, _quitacoes, bons_pagadores, clientes_em_atraso,
+    _parcelas_cobraveis, _parcelas_do_crediario, _quitacoes, bons_pagadores, clientes_em_atraso,
 )
 from crm.services.pagamentos import TIPO_CREDFACIL, formatar_reais  # noqa: F401 — TIPO_CREDFACIL reexportado
 from crm.telefone import com_ddi
@@ -188,7 +188,7 @@ def _proxima_insistencia(config: ConfiguracaoCRM, parcela, hoje: date) -> int | 
 def candidatas_insistencia(config: ConfiguracaoCRM):
     """Parcelas em aberto com pedido de comprovante e repetições abaixo do máximo."""
     com_pedido = TentativaContato.objects.filter(tipo=Tipo.AVISO_APOS).values('parcela_id')
-    return (_parcelas_abertas().filter(pk__in=com_pedido)
+    return (_parcelas_cobraveis().filter(pk__in=com_pedido)
             .annotate(repeticoes=Count('avisos_crm', filter=Q(avisos_crm__tipo=Tipo.AVISO_INSISTENCIA)))
             .filter(repeticoes__lt=config.cobranca_max_insistencias)
             .prefetch_related('avisos_crm').order_by('data_vencimento', 'pk'))

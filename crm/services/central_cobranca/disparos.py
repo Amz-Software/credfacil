@@ -126,6 +126,8 @@ def motivo_do_destinatario(parcela, recentes: set[int]) -> str:
         return Motivo.PARCELA_PAGA
     if parcela.pagamento_efetuado:
         return Motivo.PAGAMENTO_INFORMADO
+    if parcela.pagamento.mais_prazo:
+        return Motivo.MAIS_PRAZO
     cliente = parcela.pagamento.venda.cliente
     motivo_telefone = telefone_para_aviso(cliente)[1]
     if motivo_telefone:
