@@ -1,4 +1,5 @@
 """PDF da proposta comercial do vendedor: POST /api/solicitacoes/proposta-pdf/."""
+import json
 from datetime import date
 from decimal import Decimal
 from unittest import mock
@@ -134,6 +135,18 @@ class ValidacaoDaPropostaTests(PropostaBase):
 
     def test_parcelas_nao_cadastradas_para_a_marca(self):
         self.assertErro(self.pedir(numero_parcelas=7), 400, 'Nenhum parcelamento cadastrado para 7x')
+
+    def test_accept_pdf_aceito_e_erro_continua_com_corpo_json(self):
+        with mock.patch('weasyprint.HTML') as html:
+            html.return_value.write_pdf.return_value = b'%PDF-teste'
+            ok = self.client.post(URL, {'produto': self.produto.pk, 'numero_parcelas': 10}, format='json',
+                                  HTTP_ACCEPT='application/pdf')
+        self.assertEqual(ok.status_code, 200, ok.content)
+        self.assertEqual(ok.content, b'%PDF-teste')
+        erro = self.client.post(URL, {'produto': self.produto.pk, 'numero_parcelas': 7}, format='json',
+                                HTTP_ACCEPT='application/pdf')
+        self.assertEqual(erro.status_code, 400)
+        self.assertIn('7x', json.loads(erro.content)['detail'])
 
     def test_parcelas_invalidas(self):
         self.assertErro(self.pedir(numero_parcelas=0), 400, 'numero_parcelas')
