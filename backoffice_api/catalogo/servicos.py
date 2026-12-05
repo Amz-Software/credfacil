@@ -34,16 +34,19 @@ def marcas_visiveis(lojas: QuerySet | None) -> QuerySet:
     return marcas.filter(~Exists(vinculos) | Exists(liberada))
 
 
-def produtos_visiveis(user, lojas: QuerySet | None) -> QuerySet:
+def produtos_visiveis(user, lojas: QuerySet | None, loja_escolhida: Loja | None = None) -> QuerySet:
     """Produtos que o usuário pode ver (regra da tela de produtos).
 
-    - `view_all_produtos`: todos, ativos e inativos;
+    - `view_all_produtos`: todos, ativos e inativos; com uma loja escolhida no seletor (`loja_escolhida`),
+      só os que essa loja pode vender (mesma regra da loja, mantendo os inativos);
     - demais: só os ativos permitidos para alguma das lojas (`Loja.produtos_permitidos_qs`:
       iPhone, produtos bloqueados e lojas permitidas da marca);
     - sem loja nenhuma: ativos cuja marca não restringe lojas (como a API atual).
     """
     if user.has_perm(PERMISSAO_VER_TODOS_PRODUTOS):
-        return Produto.objects.all()
+        if loja_escolhida is None:
+            return Produto.objects.all()
+        return Produto.objects.filter(pk__in=loja_escolhida.produtos_permitidos_qs(somente_ativos=False).values('pk'))
     lojas_consulta = list(Loja.objects.all() if lojas is None else lojas)
     if not lojas_consulta:
         return Produto.objects.filter(ativo=True).filter(
