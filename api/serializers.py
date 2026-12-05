@@ -607,6 +607,20 @@ class SolicitacaoImeiTelefoneInputSerializer(serializers.Serializer):
     imei = serializers.IntegerField()
 
 
+class PropostaComercialInputSerializer(serializers.Serializer):
+    """Entrada do PDF da proposta comercial; os valores são recalculados no servidor."""
+    produto = serializers.IntegerField()
+    entrada = serializers.DecimalField(
+        max_digits=10, decimal_places=2, required=False, allow_null=True,
+        help_text="Opcional. Padrão: entrada mínima do produto.",
+    )
+    numero_parcelas = serializers.IntegerField(min_value=1, max_value=120)
+    loja = serializers.IntegerField(
+        required=False, allow_null=True,
+        help_text="Opcional. Padrão: loja da sessão ou do usuário.",
+    )
+
+
 class InformarImeiAnaliseInputSerializer(serializers.Serializer):
     imei_informado = serializers.CharField()
 

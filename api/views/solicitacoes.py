@@ -24,6 +24,7 @@ from vendas.services.venda import resumo_da_venda
 
 from .solicitacoes_cadastro import CadastroDeSolicitacaoMixin
 from .solicitacoes_etapas import EtapasDaAnaliseMixin
+from .solicitacoes_proposta import PropostaComercialMixin
 from .solicitacoes_regras import _filtro_busca_solicitacao
 
 
@@ -48,7 +49,9 @@ logger = logging.getLogger(__name__)
     cancelar=extend_schema(tags=["Solicitacoes"]),
     gerar_venda=extend_schema(tags=["Solicitacoes"]),
 )
-class SolicitacaoCreditoViewSet(CadastroDeSolicitacaoMixin, EtapasDaAnaliseMixin, viewsets.ViewSet):
+class SolicitacaoCreditoViewSet(
+    CadastroDeSolicitacaoMixin, EtapasDaAnaliseMixin, PropostaComercialMixin, viewsets.ViewSet
+):
     permission_classes = [SolicitacaoCreditoPermission]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
     pagination_class = SolicitacaoPagination
