@@ -15,6 +15,9 @@ MAXIMO_PARCELAS = 120
 TAMANHO_MAXIMO_MOTIVO = 1000
 PADRAO_COR = re.compile(r'^(#[0-9A-Fa-f]{3,8}|[a-z][a-z0-9-]{0,19})$')
 ZERO = Decimal('0')
+CEM = Decimal('100')
+UM_CENTAVO = Decimal('0.01')
+MAXIMO_OPCOES_SIMULACAO = 12
 
 
 def _nome_usuario(user) -> str | None:
@@ -65,6 +68,63 @@ class CatalogoSimulacaoSerializer(serializers.Serializer):
 
 class CatalogoSimulacaoEntradaSerializer(serializers.Serializer):
     entrada = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=ZERO, required=False)
+
+
+class CatalogoParcelamentoSimuladoSerializer(serializers.Serializer):
+    qtd_vezes = serializers.IntegerField(min_value=1, max_value=MAXIMO_PARCELAS)
+    porcentagem_juros = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=ZERO)
+    porcentagem_desconto = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=ZERO, max_value=CEM, required=False,
+        help_text='Padrão: porcentagem_desconto do topo do corpo (ou 0).',
+    )
+
+
+class CatalogoSimulacaoLivreEntradaSerializer(serializers.Serializer):
+    """Corpo da simulação livre (só cálculo, nada é gravado)."""
+
+    # Contexto `produto`: valor e entrada ausentes usam o cadastro dele.
+    valor = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=UM_CENTAVO, required=False,
+        help_text='Padrão: valor do cadastro.',
+    )
+    entrada = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=ZERO, required=False,
+        help_text='Padrão: entrada mínima do cadastro. Abaixo da mínima é aceita, com aviso.',
+    )
+    porcentagem_desconto = serializers.DecimalField(
+        max_digits=5, decimal_places=2, min_value=ZERO, max_value=CEM, required=False,
+        help_text='Desconto padrão das opções sem desconto próprio.',
+    )
+    parcelamentos = CatalogoParcelamentoSimuladoSerializer(
+        many=True, min_length=1, max_length=MAXIMO_OPCOES_SIMULACAO,
+    )
+
+    def validate(self, attrs):
+        produto = self.context['produto']
+        valor = attrs.get('valor', produto.valor)
+        if not valor:
+            raise serializers.ValidationError({'valor': ['Produto sem valor cadastrado: informe o valor.']})
+        if attrs.get('entrada', produto.entrada_cliente) > valor:
+            raise serializers.ValidationError({'entrada': ['A entrada não pode ser maior que o valor do produto.']})
+        return attrs
+
+
+class CatalogoProdutoSimuladoSerializer(serializers.ModelSerializer):
+    marca = CatalogoMarcaResumoSerializer(read_only=True)
+
+    class Meta:
+        model = Produto
+        fields = ['id', 'codigo', 'nome', 'valor', 'entrada_cliente', 'marca']
+
+
+class CatalogoSimulacaoLivreSerializer(serializers.Serializer):
+    produto = CatalogoProdutoSimuladoSerializer()
+    valor = serializers.DecimalField(max_digits=12, decimal_places=2)
+    entrada = serializers.DecimalField(max_digits=12, decimal_places=2)
+    entrada_minima = serializers.DecimalField(max_digits=12, decimal_places=2)
+    entrada_abaixo_da_minima = serializers.BooleanField()
+    avisos = serializers.ListField(child=serializers.CharField())
+    opcoes = CatalogoOpcaoSimulacaoSerializer(many=True)
 
 
 # --- produtos ---------------------------------------------------------------------------------
