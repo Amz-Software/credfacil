@@ -1,8 +1,9 @@
 """Regras do catálogo usadas pela API: visibilidade por loja e simulação de parcelas.
 
 A visibilidade reaproveita `Loja.produtos_permitidos_qs` (a mesma da tela Django e da
-API atual) e a simulação reaproveita `vendas.services.venda.calcular_valores_venda`
-(a mesma conta da geração da venda), sem duplicar regra.
+API atual). A simulação pela tabela reaproveita `vendas.services.venda.calcular_valores_venda`
+e a simulação livre reaproveita `calcular_financiamento` (a mesma conta da geração da
+venda), sem duplicar regra.
 """
 from decimal import Decimal
 from types import SimpleNamespace
@@ -12,10 +13,11 @@ from django.db.models import Exists, OuterRef, Q, QuerySet
 from produtos.models import Marca, Parcelamento, Produto
 from vendas.models import Loja
 from vendas.services.erros import ErroDeNegocio
-from vendas.services.venda import calcular_valores_venda
+from vendas.services.venda import calcular_financiamento, calcular_valores_venda
 
 PERMISSAO_VER_TODOS_PRODUTOS = 'produtos.view_all_produtos'
 CENTAVOS = Decimal('0.01')
+ZERO = Decimal('0')
 
 
 def marcas_visiveis(lojas: QuerySet | None) -> QuerySet:
@@ -95,6 +97,73 @@ def simulacao_do_detalhe(produto: Produto) -> dict:
         return simular_parcelas(produto)
     except ErroDeNegocio as erro:
         return {'valor': produto.valor, 'entrada': produto.entrada_cliente, 'opcoes': [], 'aviso': erro.mensagem}
+
+
+def _reais(valor: Decimal) -> str:
+    """R$ no formato brasileiro (1.234,56), para os textos de aviso."""
+    texto = f'{valor.quantize(CENTAVOS):,.2f}'
+    return 'R$ ' + texto.replace(',', '_').replace('.', ',').replace('_', '.')
+
+
+def _avisos_da_simulacao_livre(produto: Produto, valor: Decimal, entrada: Decimal) -> list[str]:
+    avisos = []
+    if entrada < produto.entrada_cliente:
+        avisos.append(
+            f'Entrada de {_reais(entrada)} abaixo da mínima do produto ({_reais(produto.entrada_cliente)}): '
+            'a venda não aceita esse valor.'
+        )
+    if entrada == valor:
+        avisos.append('A entrada cobre o valor todo: não há valor a financiar.')
+    return avisos
+
+
+def simular_livre(
+    produto: Produto,
+    *,
+    valor: Decimal | None,
+    entrada: Decimal | None,
+    porcentagem_desconto: Decimal | None,
+    parcelamentos: list[dict],
+) -> dict:
+    """Simulação com valor, entrada, juros, parcelas e desconto informados; nada é gravado.
+
+    Não consulta a tabela `Parcelamento` nem recusa entrada abaixo da mínima (vira aviso).
+    `valor`/`entrada` ausentes usam o cadastro; `porcentagem_desconto` é o padrão das opções
+    sem desconto próprio. As opções saem na ordem recebida. A entrada da API é validada no
+    serializer; aqui só se garante que a conta é possível.
+    """
+    valor = produto.valor if valor is None else valor
+    entrada = produto.entrada_cliente if entrada is None else entrada
+    if not valor or valor <= ZERO:
+        raise ErroDeNegocio('Informe o valor do produto para simular.')
+    if entrada < ZERO or entrada > valor:
+        raise ErroDeNegocio('A entrada precisa estar entre zero e o valor do produto.')
+    desconto_padrao = porcentagem_desconto if porcentagem_desconto is not None else ZERO
+    opcoes = []
+    for item in parcelamentos:
+        qtd_vezes = int(item['qtd_vezes'])
+        if qtd_vezes < 1:
+            raise ErroDeNegocio('A quantidade de parcelas precisa ser maior que zero.')
+        juros = item['porcentagem_juros']
+        desconto = item.get('porcentagem_desconto')
+        financiado, total = calcular_financiamento(valor, entrada, juros)
+        opcoes.append({
+            'qtd_vezes': qtd_vezes,
+            'porcentagem_juros': juros,
+            'porcentagem_desconto': desconto_padrao if desconto is None else desconto,
+            'valor_financiado': financiado.quantize(CENTAVOS),
+            'valor_total': total.quantize(CENTAVOS),
+            'valor_parcela': (total / qtd_vezes).quantize(CENTAVOS),
+        })
+    return {
+        'produto': produto,
+        'valor': valor,
+        'entrada': entrada,
+        'entrada_minima': produto.entrada_cliente,
+        'entrada_abaixo_da_minima': entrada < produto.entrada_cliente,
+        'avisos': _avisos_da_simulacao_livre(produto, valor, entrada),
+        'opcoes': opcoes,
+    }
 
 
 def mesclar_lojas(atuais: set[int], enviadas: set[int], escopo: set[int] | None) -> set[int]:

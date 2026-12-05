@@ -47,12 +47,12 @@ entrada) MUST continuar igual.
 ### Requirement: Validação da simulação livre
 A API MUST recusar com 400 (contrato de erro do backoffice, com `campos`): valor ausente (sem valor no
 cadastro) ou fora de 0,01–99.999.999,99; entrada negativa ou maior que o valor; lista de parcelamentos
-vazia ou com mais de 12 itens; `qtd_vezes` fora de 1–48; juros fora de 0–999,99; desconto fora de 0–100.
-Erros de um item MUST vir como `parcelamentos[<índice>].<campo>`.
+vazia ou com mais de 12 itens; `qtd_vezes` fora de 1–120; juros fora de 0–999,99; desconto fora de 0–100.
+Erros de um item MUST vir como `parcelamentos.<índice>.<campo>`.
 
 #### Cenário: Zero parcelas
 - **QUANDO** um item tiver `qtd_vezes: 0`
-- **ENTÃO** a resposta será 400 com `campos["parcelamentos[0].qtd_vezes"]`, sem divisão por zero
+- **ENTÃO** a resposta será 400 com `campos["parcelamentos.0.qtd_vezes"]`, sem divisão por zero
 
 #### Cenário: Valor negativo
 - **QUANDO** `valor` for negativo ou zero

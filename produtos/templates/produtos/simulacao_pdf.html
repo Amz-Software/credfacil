@@ -1,0 +1,89 @@
+{% extends "components/report_base.html" %}
+
+{% block report_title %}Simulação de Parcelamento{% endblock %}
+
+{% block report_page_size %}{{ tamanho_pagina|default:'A4 portrait' }}{% endblock %}
+
+{% block report_head %}
+    td.right, th.right { text-align: right; }
+    .meta-info { font-size: 8.5pt; color: #555; margin-bottom: 8px; }
+    .parametros td { width: 25%; }
+    .parametros .rotulo { color: #555; font-size: 8pt; display: block; }
+    .parametros .valor { font-size: 10.5pt; font-weight: bold; color: #2B2C40; }
+    .avisos {
+      background: #FFF6D6;
+      border: 1px solid #FDC600;
+      border-radius: 3px;
+      padding: 6px 10px;
+      margin-bottom: 12px;
+      color: #2B2C40;
+    }
+    .avisos li { margin: 2px 0; }
+    .nota { font-size: 8pt; color: #555; margin-top: 4px; }
+{% endblock %}
+
+{% block report_content %}
+  <div class="ipix-report-title">Simulação de Parcelamento</div>
+  <div class="meta-info">
+    Produto: <strong>{{ produto.nome }}</strong>{% if produto.codigo %} · Código {{ produto.codigo }}{% endif %}{% if produto.marca %} · {{ produto.marca.nome }}{% endif %}<br>
+    Gerado em: {{ gerado_em|date:"d/m/Y \à\s H:i" }}
+  </div>
+
+  <table class="parametros">
+    <tbody>
+      <tr>
+        <td><span class="rotulo">Valor simulado</span><span class="valor">R$ {{ valor|floatformat:"2g" }}</span></td>
+        <td><span class="rotulo">Entrada simulada</span><span class="valor">R$ {{ entrada|floatformat:"2g" }}</span></td>
+        <td><span class="rotulo">Valor no cadastro</span><span class="valor">{% if produto.valor %}R$ {{ produto.valor|floatformat:"2g" }}{% else %}—{% endif %}</span></td>
+        <td><span class="rotulo">Entrada mínima do produto</span><span class="valor">R$ {{ entrada_minima|floatformat:"2g" }}</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  {% if avisos %}
+    <div class="avisos">
+      <strong>Atenção</strong>
+      <ul>
+        {% for aviso in avisos %}<li>{{ aviso }}</li>{% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <table>
+    <thead>
+      <tr>
+        <th>Parcelas</th>
+        <th class="right">Juros</th>
+        <th class="right">Valor financiado</th>
+        <th class="right">Total financiado</th>
+        <th class="right">Valor da parcela</th>
+        <th class="right">Desconto na quitação</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for opcao in opcoes %}
+      <tr>
+        <td>{{ opcao.qtd_vezes }}x</td>
+        <td class="right">{{ opcao.porcentagem_juros|floatformat:2 }}%</td>
+        <td class="right">R$ {{ opcao.valor_financiado|floatformat:"2g" }}</td>
+        <td class="right">R$ {{ opcao.valor_total|floatformat:"2g" }}</td>
+        <td class="right"><strong>{{ opcao.qtd_vezes }}x de R$ {{ opcao.valor_parcela|floatformat:"2g" }}</strong></td>
+        <td class="right">{{ opcao.porcentagem_desconto|floatformat:2 }}%</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="nota">
+    Total financiado = (valor − entrada) × (1 + juros). O desconto vale para a quitação antecipada das parcelas.
+  </div>
+  <div class="nota">
+    Simulação sem valor de proposta: não reserva estoque, não altera o cadastro do produto e depende de análise de crédito.
+  </div>
+{% endblock %}
+
+{% block report_footer %}
+  <div class="ipix-report-footer">
+    IPIX — simulação gerada automaticamente em {{ gerado_em|date:"d/m/Y \à\s H:i" }}
+  </div>
+{% endblock %}

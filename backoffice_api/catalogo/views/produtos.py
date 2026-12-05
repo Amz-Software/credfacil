@@ -1,5 +1,6 @@
-"""Produtos: lista, detalhe, criação, edição, ativar/desativar, simulação e PDF."""
+"""Produtos: lista, detalhe, criação, edição, ativar/desativar, simulação (tabela e livre) e PDFs."""
 import json
+import re
 
 from django.http import HttpResponse
 from drf_spectacular.types import OpenApiTypes
@@ -11,23 +12,27 @@ from rest_framework.response import Response
 
 from backoffice_api.nucleo.erros import ErroBackoffice
 from backoffice_api.nucleo.papel import tamanho_pagina
+from backoffice_api.vendas.entradas import validar_entrada
 from produtos.models import Produto
 
 from ..base import CatalogoAPIView, CatalogoViewSet, loja_escolhida, lojas_para_filtro
 from ..filtros import ORDENACAO_PRODUTOS, filtrar_produtos, ler_busca, ler_id, ordenar
-from ..pdf import gerar_pdf_produtos
+from ..pdf import gerar_pdf_produtos, gerar_pdf_simulacao
 from ..serializers import (
     CatalogoMotivoOpcionalSerializer,
     CatalogoProdutoDetalheSerializer,
     CatalogoProdutoEntradaSerializer,
     CatalogoProdutoListaSerializer,
     CatalogoSimulacaoEntradaSerializer,
+    CatalogoSimulacaoLivreEntradaSerializer,
+    CatalogoSimulacaoLivreSerializer,
     CatalogoSimulacaoSerializer,
 )
 from ..servicos import (
     PERMISSAO_VER_TODOS_PRODUTOS,
     marcas_visiveis,
     produtos_visiveis,
+    simular_livre,
     simular_parcelas,
 )
 
@@ -44,6 +49,25 @@ PARAMETROS_LISTA = [
                      description='Só com produtos.view_all_produtos (padrão: todos); sem ela, só ativos.'),
     OpenApiParameter('ordenar', OpenApiTypes.STR, description='nome, codigo, valor, entrada_cliente, criado_em (- para decrescente).'),
 ]
+
+PARAMETROS_PAPEL = [
+    OpenApiParameter('papel', OpenApiTypes.STR, description='A4 (padrão), A3, A2, A1, carta, oficio.'),
+    OpenApiParameter('orientacao', OpenApiTypes.STR, enum=['retrato', 'paisagem'], description='Padrão: retrato.'),
+]
+
+
+class PDFRenderer(BaseRenderer):
+    """Permite `Accept: application/pdf`; erros continuam saindo em JSON."""
+
+    media_type = 'application/pdf'
+    format = 'pdf'
+    charset = None
+    render_style = 'binary'
+
+    def render(self, data, accepted_media_type=None, renderer_context=None) -> bytes:
+        if isinstance(data, bytes):
+            return data
+        return json.dumps(data, ensure_ascii=False).encode('utf-8')
 
 
 def _produtos_da_requisicao(view):
@@ -70,6 +94,8 @@ class ProdutoViewSet(
         'list': [VER],
         'retrieve': [VER],
         'simulacao': [VER],
+        'simulacao_livre': [VER],
+        'simulacao_livre_pdf': [VER],
         'create': [CRIAR],
         'partial_update': [ALTERAR],
         'ativar': [ATIVAR_DESATIVAR],
@@ -154,19 +180,40 @@ class ProdutoViewSet(
             raise ErroBackoffice(mensagem, campos={'entrada': [mensagem]})
         return Response(CatalogoSimulacaoSerializer(simular_parcelas(produto, valor_entrada)).data)
 
+    def _simular_livre(self) -> dict:
+        """Só cálculo: valida o corpo e simula sobre o produto visível; nada é gravado."""
+        produto = self.get_object()
+        dados = validar_entrada(CatalogoSimulacaoLivreEntradaSerializer, self.request.data, {'produto': produto})
+        return simular_livre(
+            produto,
+            valor=dados.get('valor'),
+            entrada=dados.get('entrada'),
+            porcentagem_desconto=dados.get('porcentagem_desconto'),
+            parcelamentos=dados['parcelamentos'],
+        )
 
-class PDFRenderer(BaseRenderer):
-    """Permite `Accept: application/pdf`; erros continuam saindo em JSON."""
+    @extend_schema(request=CatalogoSimulacaoLivreEntradaSerializer, responses=CatalogoSimulacaoLivreSerializer)
+    @action(detail=True, methods=['post'], url_path='simulacao-livre')
+    def simulacao_livre(self, request, pk=None):
+        return Response(CatalogoSimulacaoLivreSerializer(self._simular_livre()).data)
 
-    media_type = 'application/pdf'
-    format = 'pdf'
-    charset = None
-    render_style = 'binary'
-
-    def render(self, data, accepted_media_type=None, renderer_context=None) -> bytes:
-        if isinstance(data, bytes):
-            return data
-        return json.dumps(data, ensure_ascii=False).encode('utf-8')
+    @extend_schema(
+        request=CatalogoSimulacaoLivreEntradaSerializer,
+        parameters=PARAMETROS_PAPEL,
+        responses={(200, 'application/pdf'): OpenApiTypes.BINARY},
+    )
+    @action(
+        detail=True, methods=['post'], url_path='simulacao-livre/pdf', renderer_classes=[JSONRenderer, PDFRenderer],
+    )
+    def simulacao_livre_pdf(self, request, pk=None):
+        pagina = tamanho_pagina({'orientacao': 'retrato', **request.query_params.dict()})
+        simulacao = self._simular_livre()
+        pdf = gerar_pdf_simulacao(simulacao, loja=loja_escolhida(self), tamanho_pagina=pagina)
+        produto = simulacao['produto']
+        sufixo = re.sub(r'[^0-9A-Za-z_-]', '', str(produto.codigo or '')) or str(produto.pk)
+        resposta = HttpResponse(pdf, content_type='application/pdf')
+        resposta['Content-Disposition'] = f'inline; filename="simulacao-{sufixo}.pdf"'
+        return resposta
 
 
 @extend_schema(

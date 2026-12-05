@@ -48,6 +48,43 @@ Mesmo formato de `simulacao`, com a entrada informada (padrão: entrada mínima)
 Erros: 400 `campos.entrada` (inválida ou maior que o valor), 422 `regra_de_negocio` (entrada menor que a mínima,
 produto sem valor base).
 
+### `POST produtos/{id}/simulacao-livre/` — `produtos.view_produto`
+Simulação editável **só de cálculo**: nada é gravado (produto, estoque, venda, auditoria). Não usa a tabela
+`Parcelamento` (ela só serve de sugestão: `simulacao.opcoes` do detalhe) e aceita entrada abaixo da mínima,
+com aviso. Mesmo escopo do detalhe (produto fora das lojas efetivas = 404).
+```json
+{"valor": "1000.00", "entrada": "150.00", "porcentagem_desconto": "5.00", "parcelamentos": [
+  {"qtd_vezes": 2, "porcentagem_juros": "10.00"},
+  {"qtd_vezes": 7, "porcentagem_juros": "35.00", "porcentagem_desconto": "0.00"}]}
+```
+- `valor` (0,01–99.999.999,99) e `entrada` (≥ 0 e ≤ `valor`) opcionais: ausentes, valem o cadastro.
+- `porcentagem_desconto` (0–100) opcional: padrão das opções sem desconto próprio (senão 0).
+- `parcelamentos`: 1 a 12 itens; `qtd_vezes` 1–120 (pode repetir), `porcentagem_juros` 0–999,99 (obrigatório),
+  `porcentagem_desconto` 0–100.
+
+Resposta 200 (opções na ordem enviada; mesma conta da venda, `vendas.services.venda.calcular_financiamento`):
+```json
+{"produto": {"id": 1, "codigo": "123", "nome": "Galaxy A15", "valor": "1000.00", "entrada_cliente": "200.00",
+             "marca": {"id": 1, "nome": "Samsung", "cor": "", "icone": ""}},
+ "valor": "1000.00", "entrada": "150.00", "entrada_minima": "200.00", "entrada_abaixo_da_minima": true,
+ "avisos": ["Entrada de R$ 150,00 abaixo da mínima do produto (R$ 200,00): a venda não aceita esse valor."],
+ "opcoes": [{"qtd_vezes": 2, "porcentagem_juros": "10.00", "porcentagem_desconto": "5.00",
+             "valor_financiado": "850.00", "valor_total": "935.00", "valor_parcela": "467.50"}]}
+```
+`valor_total = (valor − entrada) × (1 + juros/100)`; `valor_parcela = valor_total / qtd_vezes` (centavos).
+`porcentagem_desconto` é o desconto da quitação antecipada (não reduz a parcela). `avisos` também traz
+"A entrada cobre o valor todo..." quando `entrada == valor`.
+Erros: 400 com `campos.valor` (inclusive produto sem valor e corpo sem `valor`), `campos.entrada`,
+`campos.porcentagem_desconto`, `campos.parcelamentos` (lista) ou `campos["parcelamentos.<i>.<campo>"]` (item);
+403; 404; 405 (GET).
+
+### `POST produtos/{id}/simulacao-livre/pdf/` — `produtos.view_produto`
+Mesmo corpo, validações e escopo de `simulacao-livre/`. Query opcional `papel` (`A4` padrão, `A3`, `A2`, `A1`,
+`carta`, `oficio`) e `orientacao` (`retrato` padrão, `paisagem`). Resposta `application/pdf` inline
+(`simulacao-<codigo>.pdf`) no estilo dos relatórios: loja de `X-Loja` no cabeçalho, produto, valor e entrada
+simulados, valor e entrada mínima do cadastro, avisos e todas as opções. Sem dado de cliente.
+Erros em JSON, como na simulação.
+
 ### `POST produtos/` — `produtos.add_produto`
 ```json
 {"nome": "Moto G", "valor": "1500.00", "entrada_cliente": "300.00", "tipo": 1, "marca": 2, "is_iphone": false}

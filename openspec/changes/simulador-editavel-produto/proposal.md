@@ -70,7 +70,7 @@ a geração da venda por análise passa a chamar a função extraída (refatora�
   mostra o percentual por opção (como a simulação atual), sem recalcular o total com ele.
 - `porcentagem_desconto` no topo do corpo é o padrão para as opções que não informarem o seu.
 - `valor` e `entrada` são opcionais: ausentes, valem o valor e a entrada mínima do cadastro.
-- Limites: até 12 opções por simulação; 1 a 48 parcelas por opção; juros de 0 a 999,99%; desconto de
+- Limites: até 12 opções por simulação; 1 a 120 parcelas por opção (o mesmo teto do cadastro de `Parcelamento`); juros de 0 a 999,99%; desconto de
   0 a 100%; valor de 0,01 a 99.999.999,99.
 - Quem pode ver o produto pode simular (mesma permissão da simulação atual).
 

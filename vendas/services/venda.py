@@ -93,6 +93,15 @@ def validar_analise_para_venda(analise, *, bloquear_imei_de_venda_cancelada: boo
         )
 
 
+def calcular_financiamento(valor: Decimal, entrada: Decimal, porcentagem_juros: Decimal) -> tuple[Decimal, Decimal]:
+    """(valor financiado, valor CredFacil), sem arredondar: `(valor − entrada) × (1 + juros/100)`.
+
+    Conta única do financiamento: usada pela geração da venda e pela simulação livre do catálogo.
+    """
+    valor_financiado = valor - entrada
+    return valor_financiado, valor_financiado + (valor_financiado * porcentagem_juros / 100)
+
+
 def calcular_valores_venda(analise) -> ValoresVenda:
     """Valores da venda pela tabela `Parcelamento` da marca (mesma regra para todo produto)."""
     produto = analise.produto
@@ -116,10 +125,12 @@ def calcular_valores_venda(analise) -> ValoresVenda:
             f"Nenhum parcelamento cadastrado para {parcelas}x na marca '{marca_nome}'."
         )
 
-    valor_financiado = produto.valor - entrada
+    valor_financiado, valor_credfacil = calcular_financiamento(
+        produto.valor, entrada, parcelamento.porcentagem_juros
+    )
     return ValoresVenda(
         entrada=entrada,
-        valor_credfacil=valor_financiado + (valor_financiado * parcelamento.porcentagem_juros / 100),
+        valor_credfacil=valor_credfacil,
         # Comodato: nada é repassado ao lojista, o valor todo fica com a IPX.
         # (getattr: a simulação do catálogo passa uma análise sem o campo.)
         repasse_logista=Decimal('0') if getattr(analise, 'comodato', False) else valor_financiado,

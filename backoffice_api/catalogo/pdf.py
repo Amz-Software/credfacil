@@ -1,4 +1,4 @@
-"""PDF da listagem de produtos (WeasyPrint), com o mesmo template da tela Django.
+"""PDFs do catálogo (WeasyPrint): listagem de produtos (mesmo template da tela Django) e simulação livre.
 
 Os recursos do HTML (logo) são lidos dos arquivos estáticos locais: nada é buscado
 pela rede (o domínio da SPA não serve `/static/` e isso evita SSRF).
@@ -59,6 +59,22 @@ def gerar_pdf_produtos(
         'produtos': produtos,
         'search': busca,
         'marca': marca,
+        'gerado_em': timezone.localtime(timezone.now()),
+        'tamanho_pagina': tamanho_pagina,
+    })
+    return weasyprint.HTML(string=html, base_url=BASE_URL_PDF, url_fetcher=buscar_recurso_local).write_pdf()
+
+
+TEMPLATE_PDF_SIMULACAO = 'produtos/simulacao_pdf.html'
+
+
+def gerar_pdf_simulacao(simulacao: dict, *, loja, tamanho_pagina: str = 'A4 portrait') -> bytes:
+    """PDF da simulação livre (`servicos.simular_livre`): parâmetros, avisos e todas as opções."""
+    import weasyprint
+
+    html = render_to_string(TEMPLATE_PDF_SIMULACAO, {
+        **simulacao,
+        'loja': loja,
         'gerado_em': timezone.localtime(timezone.now()),
         'tamanho_pagina': tamanho_pagina,
     })

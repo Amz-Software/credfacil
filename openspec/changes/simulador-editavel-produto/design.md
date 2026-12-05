@@ -67,8 +67,8 @@ Resposta 200:
 
 - `opcoes` na ordem enviada (repetir a mesma `qtd_vezes` com juros diferentes é permitido).
 - Validação (400, `campos`): `valor` 0,01–99.999.999,99; `entrada` ≥ 0 e ≤ `valor`; `parcelamentos`
-  com 1 a 12 itens; `qtd_vezes` 1–48; `porcentagem_juros` 0–999,99; `porcentagem_desconto` 0–100.
-  Erros de item vêm como `parcelamentos[<i>].<campo>`.
+  com 1 a 12 itens; `qtd_vezes` 1–120 (teto do cadastro de `Parcelamento`); `porcentagem_juros` 0–999,99; `porcentagem_desconto` 0–100.
+  Erros de item vêm como `parcelamentos.<i>.<campo>` (mesmo formato de `backoffice_api/vendas/entradas.py:achatar_erros`).
 - Produto sem valor cadastrado e sem `valor` no corpo: 400 em `campos.valor`.
 - Sem escrita: nenhuma gravação, auditoria ou notificação.
 
