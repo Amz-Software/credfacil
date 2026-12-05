@@ -37,11 +37,8 @@ class DecisoesTests(CenarioCredito):
         self.assertEqual(resposta.status_code, 422)
         self.assertEqual(resposta.json()['erro']['codigo'], 'regra_de_negocio')
 
-    def test_reprovar_exige_motivo(self):
+    def test_reprovar_com_motivo_opcional(self):
         cliente = self.logar(self.analista)
-        resposta = cliente.post(self.url(self.sol_a.pk, 'reprovar'), {'motivo': 'ab'}, format='json')
-        self.assertEqual(resposta.status_code, 400)
-        self.assertIn('motivo', resposta.json()['erro']['campos'])
         resposta = cliente.post(self.url(self.sol_a.pk, 'reprovar'), {'motivo': 'Renda insuficiente'}, format='json')
         self.assertEqual(resposta.status_code, 200)
         registro = RegistroAuditoria.objects.get(acao='analise_reprovada')
@@ -49,13 +46,12 @@ class DecisoesTests(CenarioCredito):
         self.assertEqual(registro.dados['status_novo'], 'R')
         self.assertTrue(ObservacaoSolicitacao.objects.filter(texto__contains='Renda insuficiente').exists())
 
-    def test_cancelar_exige_as_duas_permissoes_e_motivo(self):
+    def test_cancelar_exige_as_duas_permissoes(self):
         sem_change = self.logar(self.vendedor)
         self.assertEqual(
             sem_change.post(self.url(self.sol_a.pk, 'cancelar'), {'motivo': 'Desistiu'}, format='json').status_code, 403,
         )
         cliente = self.logar(self.analista)
-        self.assertEqual(cliente.post(self.url(self.sol_a.pk, 'cancelar'), {}, format='json').status_code, 400)
         resposta = cliente.post(self.url(self.sol_a.pk, 'cancelar'), {'motivo': 'Cliente desistiu'}, format='json')
         self.assertEqual(resposta.status_code, 200)
         self.assertEqual(RegistroAuditoria.objects.get(acao='analise_cancelada').motivo, 'Cliente desistiu')

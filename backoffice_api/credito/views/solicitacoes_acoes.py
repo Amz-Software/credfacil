@@ -68,8 +68,8 @@ class AcoesDaSolicitacaoMixin:
             acao, objeto=cliente.analise_credito, motivo=motivo, dados={'solicitacao_id': cliente.pk, **dados},
         )
 
-    def _mudar_status(self, request, *, destino: str, transicao, acao: str, mensagem: str, exige_motivo: bool):
-        motivo = _validar(CreditoMotivoSerializer, request.data)['motivo'] if exige_motivo else ''
+    def _mudar_status(self, request, *, destino: str, transicao, acao: str, mensagem: str, com_motivo: bool):
+        motivo = _validar(CreditoMotivoSerializer, request.data).get('motivo', '') if com_motivo else ''
         cliente = self.get_object()
         analise = cliente.analise_credito
         if analise.status == destino:
@@ -89,7 +89,7 @@ class AcoesDaSolicitacaoMixin:
     def aprovar(self, request, pk=None):
         return self._mudar_status(
             request, destino=STATUS_APROVADO, transicao=servico_analise.aprovar_analise,
-            acao='analise_aprovada', mensagem='Análise de crédito aprovada.', exige_motivo=False,
+            acao='analise_aprovada', mensagem='Análise de crédito aprovada.', com_motivo=False,
         )
 
     @extend_schema(request=CreditoMotivoSerializer, responses=CreditoAcaoRespostaSerializer)
@@ -97,7 +97,7 @@ class AcoesDaSolicitacaoMixin:
     def reprovar(self, request, pk=None):
         return self._mudar_status(
             request, destino=STATUS_REPROVADO, transicao=servico_analise.reprovar_analise,
-            acao='analise_reprovada', mensagem='Análise de crédito reprovada.', exige_motivo=True,
+            acao='analise_reprovada', mensagem='Análise de crédito reprovada.', com_motivo=True,
         )
 
     @extend_schema(request=CreditoMotivoSerializer, responses=CreditoAcaoRespostaSerializer)
@@ -105,7 +105,7 @@ class AcoesDaSolicitacaoMixin:
     def cancelar(self, request, pk=None):
         return self._mudar_status(
             request, destino=STATUS_CANCELADO, transicao=_cancelar_sem_desfazer_venda,
-            acao='analise_cancelada', mensagem='Análise de crédito cancelada.', exige_motivo=True,
+            acao='analise_cancelada', mensagem='Análise de crédito cancelada.', com_motivo=True,
         )
 
     @extend_schema(request=CreditoObservacaoEntradaSerializer, responses={201: CreditoObservacaoSerializer})

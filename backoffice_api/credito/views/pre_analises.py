@@ -99,7 +99,7 @@ class PreAnaliseViewSet(MetodoAntesDaPermissaoMixin, BackofficeReadOnlyViewSet):
     def reprovar(self, request, pk=None):
         serializer = CreditoMotivoSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        motivo = serializer.validated_data['motivo']
+        motivo = serializer.validated_data.get('motivo', '')
         pre = self._pendente()
         with transaction.atomic():
             pre.reprovar(user=request.user, motivo=motivo)
