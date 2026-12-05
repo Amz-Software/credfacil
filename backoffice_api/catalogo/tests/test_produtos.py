@@ -72,7 +72,8 @@ class ListaDeProdutosTests(ProdutosBase):
         cliente = cliente_logado(user)
         todos = {self.produto.pk, self.inativo.pk, self.da_loja_b.pk, self.bloqueado.pk, self.iphone.pk}
         self.assertEqual(ids(cliente.get(URL_PRODUTOS, HTTP_X_LOJA='todas')), todos)
-        self.assertEqual(ids(cliente.get(URL_PRODUTOS, HTTP_X_LOJA=str(self.loja_b.pk))), {self.da_loja_b.pk})
+        da_loja_b = {self.produto.pk, self.inativo.pk, self.bloqueado.pk, self.da_loja_b.pk}  # bloqueado só na loja A; iPhone não
+        self.assertEqual(ids(cliente.get(URL_PRODUTOS, HTTP_X_LOJA=str(self.loja_b.pk))), da_loja_b)
 
     def test_sem_ver_todos_o_filtro_de_inativos_e_ignorado(self):
         cliente = cliente_logado(criar_usuario('vend', permissoes=VER, lojas=(self.loja_a,)))
