@@ -36,6 +36,7 @@ PARAMETROS_GRAFICOS = [
     OpenApiParameter('data_inicio', OpenApiTypes.DATE, description='AAAA-MM-DD.'),
     OpenApiParameter('data_fim', OpenApiTypes.DATE, description='AAAA-MM-DD.'),
     OpenApiParameter('comodato', OpenApiTypes.BOOL, description='true = só vendas de comodato; false = só as comuns.'),
+    OpenApiParameter('iphone', OpenApiTypes.BOOL, description='true = só vendas com algum iPhone; false = só as sem iPhone.'),
 ]
 
 
@@ -73,7 +74,7 @@ class PainelResumoView(BackofficeAPIView):
 
 
 class _FiltroGraficosMixin:
-    """Lojas efetivas (escopo ∩ X-Loja ∩ `?loja`), período e filtro de comodato validados."""
+    """Lojas efetivas (escopo ∩ X-Loja ∩ `?loja`), período e filtros de comodato e iPhone validados."""
 
     def filtros(self):
         lojas = self.lojas()
@@ -83,7 +84,7 @@ class _FiltroGraficosMixin:
         loja = dados.get('loja')
         recorte = lojas.filter(pk=loja.pk) if loja else lojas
         periodo = Periodo(dados.get('data_inicio'), dados.get('data_fim'))
-        return lojas, recorte, loja, periodo, dados.get('comodato')
+        return lojas, recorte, loja, periodo, dados.get('comodato'), dados.get('iphone')
 
 
 class PainelGraficosView(_FiltroGraficosMixin, BackofficeAPIView):
@@ -94,12 +95,14 @@ class PainelGraficosView(_FiltroGraficosMixin, BackofficeAPIView):
         tags=[TAG], summary='Dashboard de gráficos', parameters=PARAMETROS_GRAFICOS, responses=GraficosSerializer,
     )
     def get(self, request):
-        lojas, recorte, loja, periodo, comodato = self.filtros()
-        resultado = calcular_graficos(recorte, periodo, incluir_mensal=recorte.count() == 1, comodato=comodato)
+        lojas, recorte, loja, periodo, comodato, iphone = self.filtros()
+        resultado = calcular_graficos(
+            recorte, periodo, incluir_mensal=recorte.count() == 1, comodato=comodato, iphone=iphone,
+        )
         dados = {
             'filtros': {
                 'loja': loja.pk if loja else None, 'data_inicio': periodo.inicio, 'data_fim': periodo.fim,
-                'comodato': comodato,
+                'comodato': comodato, 'iphone': iphone,
             },
             'lojas_disponiveis': [{'id': pk, 'nome': nome} for pk, nome in lojas.order_by('nome').values_list('pk', 'nome')],
             **formatar_graficos(resultado),
@@ -119,9 +122,9 @@ class PainelGraficosPdfView(EntregaDeArquivoMixin, _FiltroGraficosMixin, Backoff
     )
     def get(self, request):
         pagina = tamanho_pagina(request.query_params)
-        _, recorte, loja, periodo, comodato = self.filtros()
+        _, recorte, loja, periodo, comodato, iphone = self.filtros()
         contexto = {
-            **contexto_relatorio_dashboard(recorte, periodo, request.user, comodato=comodato),
+            **contexto_relatorio_dashboard(recorte, periodo, request.user, comodato=comodato, iphone=iphone),
             'tamanho_pagina': pagina,
         }
         resposta = resposta_pdf(get_template(TEMPLATE_PDF).render(contexto), 'relatorio_dashboard')
@@ -136,6 +139,7 @@ class PainelGraficosPdfView(EntregaDeArquivoMixin, _FiltroGraficosMixin, Backoff
                     'data_inicio': periodo.inicio.isoformat() if periodo.inicio else None,
                     'data_fim': periodo.fim.isoformat() if periodo.fim else None,
                     'comodato': comodato,
+                    'iphone': iphone,
                 },
                 'lojas': sorted(recorte.values_list('pk', flat=True)),
                 'clientes_listados': len(contexto['clientes_quitados_lista']),

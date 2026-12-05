@@ -76,9 +76,10 @@ def _chave_unica(nome: str, loja_id: int, usados: set[str]) -> str:
 
 def contexto_relatorio_dashboard(
     lojas: QuerySet, periodo: Periodo, usuario, hoje: date | None = None, comodato: bool | None = None,
+    iphone: bool | None = None,
 ) -> dict:
     hoje = hoje or timezone.now().date()
-    vendas = carteira.vendas_das_lojas(lojas, comodato)
+    vendas = carteira.vendas_das_lojas(lojas, comodato, iphone)
     parcelas = carteira.parcelas_ipx(vendas)
     do_periodo = [p for p in parcelas if carteira.no_periodo(p, periodo)]
     periodo_por_loja, todas_por_loja = defaultdict(list), defaultdict(list)
@@ -115,4 +116,5 @@ def contexto_relatorio_dashboard(
         'data_geracao': timezone.now(),
         'usuario': usuario,
         'filtro_comodato': comodato,
+        'filtro_iphone': iphone,
     }

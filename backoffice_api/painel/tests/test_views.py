@@ -236,3 +236,80 @@ class ComodatoTests(BaseCarteira):
         self.assertTrue(resposta.content.startswith(b'%PDF'))
         registro = RegistroAuditoria.objects.get(acao='relatorio_gerado')
         self.assertTrue(registro.dados['filtros']['comodato'])
+
+
+class IphoneTests(BaseCarteira):
+    """Filtro `iphone` do dashboard: só vendas com algum iPhone (`Produto.is_iphone`) ou só as sem nenhum."""
+
+    def setUp(self):
+        super().setUp()
+        from produtos.models import Marca, Produto
+        from vendas.models import ProdutoVenda
+
+        iphone = Produto.objects.create(
+            nome='iPhone 13', valor=Decimal('3000.00'), entrada_cliente=Decimal('500.00'),
+            marca=Marca.objects.create(nome='Apple'), is_iphone=True,
+        )
+        venda = self.dados['venda_joao']
+        for _ in range(2):  # dois iPhones na mesma venda não podem contar a venda (nem o repasse) duas vezes
+            ProdutoVenda.objects.create(
+                venda=venda, produto=iphone, valor_unitario=iphone.valor, quantidade=1, loja=venda.loja,
+            )
+        self.cliente = cliente_logado(criar_usuario('graficos', permissoes=('vendas.can_view_all_dashboard',)))
+
+    def test_graficos_filtram_por_iphone(self):
+        todas = self.cliente.get(URL_GRAFICOS).json()
+        so_iphone = self.cliente.get(URL_GRAFICOS, {'iphone': 'true'}).json()
+        sem_iphone = self.cliente.get(URL_GRAFICOS, {'iphone': 'false'}).json()
+        self.assertIsNone(todas['filtros']['iphone'])
+        self.assertTrue(so_iphone['filtros']['iphone'])
+        self.assertFalse(sem_iphone['filtros']['iphone'])
+        self.assertEqual(so_iphone['resumo']['total_vendas'], 1)
+        self.assertEqual(so_iphone['resumo']['total_repasses'], '500.00')
+        self.assertEqual(so_iphone['resumo']['total_parcelas'], 2)
+        self.assertEqual(sem_iphone['resumo']['total_vendas'] + 1, todas['resumo']['total_vendas'])
+        self.assertEqual(
+            Decimal(sem_iphone['resumo']['total_repasses']) + Decimal('500.00'), Decimal(todas['resumo']['total_repasses']),
+        )
+
+    def test_iphone_combina_com_comodato(self):
+        from vendas.models import Venda
+
+        Venda.objects.filter(pk=self.dados['venda_joao'].pk).update(comodato=True, repasse_logista=Decimal('0'))
+        self.assertEqual(
+            self.cliente.get(URL_GRAFICOS, {'iphone': 'true', 'comodato': 'true'}).json()['resumo']['total_vendas'], 1,
+        )
+        self.assertEqual(
+            self.cliente.get(URL_GRAFICOS, {'iphone': 'true', 'comodato': 'false'}).json()['resumo']['total_vendas'], 0,
+        )
+
+    def test_valor_invalido_responde_400(self):
+        resposta = self.cliente.get(URL_GRAFICOS, {'iphone': 'talvez'})
+        self.assertEqual(resposta.status_code, 400)
+        self.assertIn('iphone', resposta.json()['erro']['campos'])
+
+    def test_pdf_com_filtro_de_iphone_mostra_o_recorte_e_e_auditado(self):
+        user = criar_usuario('pdf', permissoes=('vendas.can_generate_dashboard_report',))
+        resposta = cliente_logado(user).get(URL_PDF, {'iphone': 'false'})
+        self.assertEqual(resposta.status_code, 200)
+        self.assertTrue(resposta.content.startswith(b'%PDF'))
+        registro = RegistroAuditoria.objects.get(acao='relatorio_gerado')
+        self.assertIs(registro.dados['filtros']['iphone'], False)
+
+    def test_template_do_pdf_mostra_a_linha_do_filtro_de_iphone(self):
+        from django.template.loader import get_template
+
+        from backoffice_api.painel.servicos.carteira import Periodo
+        from backoffice_api.painel.servicos.relatorio_pdf import TEMPLATE_PDF, contexto_relatorio_dashboard
+        from vendas.models import Loja
+
+        user = criar_usuario('pdf')
+        lojas = Loja.objects.all()
+
+        def html(iphone):
+            contexto = contexto_relatorio_dashboard(lojas, Periodo(), user, iphone=iphone)
+            return get_template(TEMPLATE_PDF).render({**contexto, 'tamanho_pagina': 'A4'})
+
+        self.assertIn('Somente vendas com iPhone', html(True))
+        self.assertIn('Somente vendas sem iPhone', html(False))
+        self.assertNotIn('iPhone</p>', html(None))
