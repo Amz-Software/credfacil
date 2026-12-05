@@ -615,9 +615,13 @@ class PropostaComercialInputSerializer(serializers.Serializer):
     produto = serializers.IntegerField()
     entrada = serializers.DecimalField(
         max_digits=10, decimal_places=2, required=False, allow_null=True,
-        help_text="Opcional. Padrão: entrada mínima do produto.",
+        help_text="Opcional. Padrão: entrada mínima da opção de preço.",
     )
     numero_parcelas = serializers.IntegerField(min_value=1, max_value=120)
+    opcao_preco = serializers.IntegerField(
+        required=False, allow_null=True,
+        help_text="Opcional. Opção de preço ativa do produto. Padrão: a opção principal.",
+    )
     loja = serializers.IntegerField(
         required=False, allow_null=True,
         help_text="Opcional. Padrão: loja da sessão ou do usuário.",
