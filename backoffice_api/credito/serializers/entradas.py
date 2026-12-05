@@ -8,17 +8,9 @@ TEXTO_MAXIMO = 5000
 
 
 class CreditoMotivoSerializer(serializers.Serializer):
-    motivo = serializers.CharField(
-        min_length=MOTIVO_MINIMO,
-        max_length=TEXTO_MAXIMO,
-        error_messages={
-            'required': 'Informe o motivo.',
-            'blank': 'Informe o motivo.',
-            'null': 'Informe o motivo.',
-            'min_length': f'O motivo deve ter pelo menos {MOTIVO_MINIMO} caracteres.',
-            'max_length': f'O motivo pode ter no máximo {TEXTO_MAXIMO} caracteres.',
-        },
-    )
+    """Reprovação/cancelamento de crédito e pré-análise: motivo opcional (auditoria)."""
+
+    motivo = serializers.CharField(required=False, allow_blank=True, max_length=TEXTO_MAXIMO)
 
 
 class CreditoObservacaoEntradaSerializer(serializers.Serializer):

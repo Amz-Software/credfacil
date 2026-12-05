@@ -60,9 +60,8 @@ class PreAnaliseTests(CenarioCredito):
         self.assertEqual(self.logar(self.vendedor).post(self.url(self.pre_a.pk, 'aprovar')).status_code, 403)
         self.assertEqual(cliente.get(self.url(self.pre_a.pk, 'aprovar')).status_code, 405)
 
-    def test_reprovar_exige_motivo(self):
+    def test_reprovar_com_motivo_opcional(self):
         cliente = self.logar(self.analista)
-        self.assertEqual(cliente.post(self.url(self.pre_a.pk, 'reprovar'), {}, format='json').status_code, 400)
         resposta = cliente.post(self.url(self.pre_a.pk, 'reprovar'), {'motivo': 'RG ilegível'}, format='json')
         self.assertEqual(resposta.status_code, 200)
         self.assertEqual(resposta.json()['observacao'], 'RG ilegível')

@@ -183,7 +183,7 @@ class VendaViewSet(DocumentosVendaMixin, BackofficeViewSet):
         venda = self.get_object()
         entrada = validar_entrada(MotivoVendaSerializer, request.data)
         cancelar_venda(venda, request.user)
-        self.auditar('venda_cancelada', objeto=venda, motivo=entrada['motivo'])
+        self.auditar('venda_cancelada', objeto=venda, motivo=entrada.get('motivo', ''))
         return self.resposta_detalhe(venda.pk)
 
     @extend_schema(

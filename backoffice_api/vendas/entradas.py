@@ -57,7 +57,9 @@ class MotivoField(serializers.CharField):
 
 
 class MotivoVendaSerializer(serializers.Serializer):
-    motivo = MotivoField()
+    """Cancelamento de venda: motivo opcional (vai para a auditoria se vier preenchido)."""
+
+    motivo = serializers.CharField(required=False, allow_blank=True, max_length=MOTIVO_MAXIMO)
 
 
 def _ids_repetidos(linhas: list[dict], campo: str) -> None:

@@ -158,7 +158,6 @@ class CancelamentoTests(CenarioVendas, TestCase):
         self.assertEqual(cliente.post(self.url, {'motivo': 'Desistência'}, format='json').status_code, 403)
 
     def test_cancela_com_motivo_e_audita(self):
-        self.assertEqual(self.cliente.post(self.url, {}, format='json').status_code, 400)
         resposta = self.cliente.post(self.url, {'motivo': 'Cliente desistiu'}, format='json')
         self.assertEqual(resposta.status_code, 200)
         self.assertEqual(resposta.json()['situacao'], 'cancelada')
@@ -166,6 +165,11 @@ class CancelamentoTests(CenarioVendas, TestCase):
         self.assertEqual(RegistroAuditoria.objects.get(acao='venda_cancelada').motivo, 'Cliente desistiu')
         segunda = self.cliente.post(self.url, {'motivo': 'De novo'}, format='json')
         self.assertEqual(segunda.status_code, 422)
+
+    def test_cancela_sem_motivo_e_audita_vazio(self):
+        resposta = self.cliente.post(self.url, {}, format='json')
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(RegistroAuditoria.objects.get(acao='venda_cancelada').motivo, '')
 
     def test_get_nao_cancela(self):
         self.assertEqual(self.cliente.get(self.url).status_code, 405)
