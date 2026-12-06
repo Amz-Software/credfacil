@@ -6,7 +6,8 @@ import logging
 
 from django.contrib import messages
 from django.contrib.auth.mixins import PermissionRequiredMixin
-from django.db.models import Count, Exists, F, OuterRef, Q
+from django.db.models import Count, DecimalField, Exists, F, OuterRef, Q, Subquery, Sum, Value
+from django.db.models.functions import Coalesce
 from django.shortcuts import redirect
 from django.utils import timezone
 from django.views.generic import FormView, TemplateView
@@ -18,6 +19,9 @@ from vendas.models import Cliente, Loja, Pagamento, PreAnaliseRapida, Venda
 logger = logging.getLogger(__name__)
 
 ZERO = Decimal('0')
+
+# Nome do TipoPagamento cujos pagamentos formam a coluna "Entrada em Dinheiro".
+TIPO_PAGAMENTO_DINHEIRO = 'dinheiro'
 
 
 def parse_filtro_sim_nao(valor):
@@ -35,6 +39,26 @@ def parse_filtro_sim_nao(valor):
 
 def _somar(vendas, atributo):
     return sum((getattr(venda, atributo) or ZERO for venda in vendas), ZERO)
+
+
+def entrada_em_dinheiro_da_venda():
+    """Expressão: soma dos pagamentos da venda cujo tipo é "Dinheiro" (0 quando não há).
+
+    Subconsulta por venda para não multiplicar o valor quando a consulta de vendas
+    faz join com produtos/análises (filtros) e usa `distinct()`.
+    """
+    dinheiro = DecimalField(max_digits=14, decimal_places=2)
+    soma = (
+        Pagamento.objects.filter(
+            venda_id=OuterRef('pk'),
+            tipo_pagamento__nome__iexact=TIPO_PAGAMENTO_DINHEIRO,
+        )
+        .order_by()
+        .values('venda_id')
+        .annotate(total=Sum('valor'))
+        .values('total')
+    )
+    return Coalesce(Subquery(soma, output_field=dinheiro), Value(ZERO), output_field=dinheiro)
 
 
 def _resumo_grupo_vendas(vendas):
@@ -359,6 +383,7 @@ class FolhaRelatorioVendasView(PermissionRequiredMixin, TemplateView):
             vendas = vendas.exclude(produtos__is_iphone=True)  # venda com algum iPhone não entra
         self.vendas = vendas.annotate(
             is_segunda_compra=Exists(segunda_compra_do_cliente),
+            valor_entrada_dinheiro=entrada_em_dinheiro_da_venda(),
         ).distinct()
 
         # se não encontrou, redireciona antes de chamar get_context_data
@@ -371,6 +396,7 @@ class FolhaRelatorioVendasView(PermissionRequiredMixin, TemplateView):
         self.total_juros = sum(v.juros for v in self.vendas)
         self.total_valor = sum(v.valor_total_venda for v in self.vendas)
         self.total_entrada = sum(v.valor_entrada_cliente for v in self.vendas)
+        self.total_entrada_dinheiro = sum((v.valor_entrada_dinheiro for v in self.vendas), ZERO)
         self.total_repasse = sum(v.repasse_logista for v in self.vendas)
         self.resumo_comodato = resumo_comodato_vendas(self.vendas)
 
@@ -392,6 +418,7 @@ class FolhaRelatorioVendasView(PermissionRequiredMixin, TemplateView):
             'total_juros': self.total_juros,
             'total_valor': self.total_valor,
             'total_entrada': self.total_entrada,
+            'total_entrada_dinheiro': self.total_entrada_dinheiro,
             'total_repasse': self.total_repasse,
             'resumo_comodato': self.resumo_comodato,
             'data_inicial': self.data_inicial_str,
