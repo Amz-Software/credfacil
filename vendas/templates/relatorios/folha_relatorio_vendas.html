@@ -99,8 +99,6 @@
                     <th>Valor de Entrada</th>
                     <th>Entrada em Dinheiro</th>
                     <th>Valor de Repasse</th>
-                    <th>Valor Total</th>
-                    <th>Valor Juros</th>
                 </tr>
             </thead>
             <tbody>
@@ -141,8 +139,6 @@
                     <td>R$ {{ venda.valor_entrada_cliente|floatformat:2 }}</td>
                     <td>R$ {{ venda.valor_entrada_dinheiro|floatformat:2 }}</td>
                     <td>R$ {% if venda.comodato %}{{ venda.valor_entrada_cliente|floatformat:2 }}{% else %}{{ venda.repasse_logista|floatformat:2 }}{% endif %}</td>
-                    <td>R$ {{ venda.pagamentos_valor_total|floatformat:2 }}</td>
-                    <td>R$ {{ venda.juros|floatformat:2 }}</td>
                 </tr>
                 {% endwith %}
                 {% empty %}
@@ -153,15 +149,13 @@
                     <td colspan="3"><strong>Total de Vendas: {{ total_vendas }}</strong></td>
                     <td colspan="2"><strong>Total Entrada: R$ {{ total_entrada|floatformat:2 }}</strong></td>
                     <td colspan="2"><strong>Total Entrada em Dinheiro: R$ {{ total_entrada_dinheiro|floatformat:2 }}</strong></td>
-                    <td colspan="5"><strong>Total Repasse: R$ {{ total_repasse_pdf|floatformat:2 }}</strong></td>
-                    <td colspan="2"><strong>Total Valor: R$ {{ total_valor|floatformat:2 }}</strong></td>
-                    <td colspan="2"><strong>Total Juros: R$ {{ total_juros|floatformat:2 }}</strong></td>
+                    <td colspan="7"><strong>Total Repasse: R$ {{ total_repasse_pdf|floatformat:2 }}</strong></td>
                 </tr>
             </tfoot>
         </table>
 
         {% if resumo_comodato.comodato.quantidade %}
-        {% include "relatorios/_resumo_comodato_vendas.html" with resumo=resumo_comodato repasse_comodato_entrada=True total_repasse=total_repasse_pdf total_vendas=total_vendas total_entrada=total_entrada total_valor=total_valor total_juros=total_juros %}
+        {% include "relatorios/_resumo_comodato_vendas.html" with resumo=resumo_comodato repasse_comodato_entrada=True total_repasse=total_repasse_pdf total_vendas=total_vendas total_entrada=total_entrada %}
         {% endif %}
     </div>
 

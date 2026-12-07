@@ -254,6 +254,8 @@ class PdfVendasRepasseDoComodatoTests(CarteiraComComodato):
         self.assertEqual(html.count('<td>Sim</td>'), 1)
         self.assertEqual(html.count('<td>Não</td>'), 9)
         self.assertIn('Total Repasse: R$ 1650,00', html)
+        for removido in ('Valor Total', 'Valor Juros', 'Total Valor:', 'Total Juros:'):
+            self.assertNotIn(removido, html)
         self.assertLess(html.index('Total Repasse'), html.index('Comodato x vendas comuns'))
         self.assertIn('R$ 150,00 (entrada)', html)
         self.assertNotIn('sem repasse', html)
