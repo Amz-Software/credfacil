@@ -1,6 +1,6 @@
 {% extends "components/report_base.html" %}
 {% comment %} PDF do relatório de vendas (mesmas colunas da folha vendas/templates/relatorios/folha_relatorio_vendas.html).
-  Comodato: o Valor de Repasse da venda de comodato é a entrada (só no PDF; o repasse salvo segue 0). {% endcomment %}
+  Comodato: o Valor de Repasse da venda de comodato é 0; a entrada é paga na loja e não é repasse. {% endcomment %}
 {% block report_title %}{{ titulo }}{% endblock %}
 {% block report_page_size %}{{ tamanho_pagina|default:'A4 landscape' }}{% endblock %}
 {% block report_head %}
@@ -24,7 +24,7 @@
   <thead><tr>
     <th>Loja</th><th>Cliente</th><th>Data</th><th>Vendedor</th><th>Parcelas</th><th>Produtos</th><th>Comodato</th>
     <th>Status Solicitação</th><th>2ª Compra</th><th>Consulta Serasa</th><th>Tipo</th>
-    <th>Valor de Entrada</th><th>Valor de Repasse</th>
+    <th>Entrada (paga na venda)</th><th>Valor de Repasse</th>
   </tr></thead>
   <tbody>
   {% for l in linhas %}
@@ -49,11 +49,11 @@
   </tr></tfoot>
 </table>
 {% if totais.comodato_quantidade %}
-<p class="nota">No comodato, o Valor de Repasse é o valor da entrada; o valor financiado fica com a IPX.</p>
+<p class="nota">No comodato não há repasse ao lojista: a entrada é paga pelo cliente direto na loja e não entra no Total Repasse; o valor financiado fica com a IPX.</p>
 <div class="titulo-resumo">Comodato x vendas comuns</div>
 <table class="resumo-comodato">
   <thead><tr>
-    <th>Tipo</th><th class="text-right">Vendas</th><th class="text-right">Entrada</th>
+    <th>Tipo</th><th class="text-right">Vendas</th><th class="text-right">Entrada (paga na venda)</th>
     <th class="text-right">Repasse ao lojista</th><th class="text-right">Fica com a IPX (comodato)</th>
   </tr></thead>
   <tbody>
@@ -66,7 +66,7 @@
     <tr class="comodato-resumo">
       <td>Comodato</td><td class="text-right">{{ totais.comodato_quantidade }}</td>
       <td class="text-right">R$ {{ totais.comodato_entrada|floatformat:2 }}</td>
-      <td class="text-right">R$ {{ totais.comodato_entrada|floatformat:2 }} (entrada)</td>
+      <td class="text-right">R$ 0,00 (sem repasse)</td>
       <td class="text-right">R$ {{ totais.comodato_ipx|floatformat:2 }}</td>
     </tr>
   </tbody>
