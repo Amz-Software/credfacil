@@ -207,3 +207,75 @@ class BlocoComodatoNoPdfTests(TestCase):
     def test_com_comodato_mostra_o_bloco(self):
         for relatorio, template in self.TEMPLATES.items():
             self.assertIn('class="comodato-resumo"', self._html(template, 1), relatorio)
+
+
+class PdfVendasRepasseDoComodatoTests(CarteiraComComodato):
+    """No PDF de vendas o repasse do comodato é a entrada; o valor salvo e a prévia não mudam.
+
+    Comuns: Maria 800 + Ana 300 + Pedro 250 + Lia 150 = 1.500. Comodato (João): entrada 150.
+    """
+
+    def setUp(self):
+        super().setUp()
+        cenario.criar_pagamento(
+            self.venda_joao, cenario.tipo_entrada(), '150.00', [cenario.paga(dias(-60), dias(-60), '150.00')],
+        )
+
+    def _html(self) -> str:
+        consulta = vendas.consultar({}, escopo_total())
+        return renderizar_template_local('relatorio_vendas.html', {
+            'linhas': vendas.linhas(consulta), 'totais': vendas.totais(consulta), 'filtros': {},
+        })
+
+    def test_linha_do_comodato_tem_repasse_no_pdf_igual_a_entrada(self):
+        linhas = {l['cliente']: l for l in vendas.linhas(vendas.consultar({}, escopo_total()))}
+
+        joao, maria = linhas['João Lima'], linhas['Maria Souza']
+        self.assertEqual((joao['valor_repasse'], joao['valor_repasse_pdf']), (Decimal('0'), Decimal('150.00')))
+        self.assertEqual(maria['valor_repasse_pdf'], maria['valor_repasse'])  # venda comum: o salvo
+
+    def test_totais_do_pdf_somam_a_entrada_do_comodato(self):
+        totais = vendas.totais(vendas.consultar({}, escopo_total()))
+
+        self.assertEqual(totais['total_repasse'], Decimal('1500.00'))  # valor salvo
+        self.assertEqual(totais['total_repasse_pdf'], Decimal('1650.00'))
+        self.assertEqual(totais['comodato_entrada'], Decimal('150.00'))
+        self.assertEqual(totais['demais_entrada'], Decimal('200.00'))
+        self.assertEqual(totais['comodato_juros'] + totais['demais_juros'], totais['total_juros'])
+        self.assertEqual(totais['comodato_juros'], self.venda_joao.juros)
+
+    def test_html_tem_coluna_comodato_depois_de_produtos_e_resumo_no_fim(self):
+        html = self._html()
+
+        cabecalho = html[html.index('<thead>'):html.index('</thead>')]
+        self.assertIn('<th>Produtos</th><th>Comodato</th>', cabecalho)
+        self.assertNotIn('Juros', html[html.index('<th>Comodato</th>'):html.index('<th>Valor de Repasse</th>')])
+        # Sim: comodato do João. Não: comodato das 4 comuns + 2ª compra das 5 vendas.
+        self.assertEqual(html.count('<td>Sim</td>'), 1)
+        self.assertEqual(html.count('<td>Não</td>'), 9)
+        self.assertIn('Total Repasse: R$ 1650,00', html)
+        for removido in ('Valor Total', 'Valor Juros', 'Total Valor:', 'Total Juros:'):
+            self.assertNotIn(removido, html)
+        self.assertLess(html.index('Total Repasse'), html.index('Comodato x vendas comuns'))
+        self.assertIn('R$ 150,00 (entrada)', html)
+        self.assertNotIn('sem repasse', html)
+
+    def test_sem_comodato_nao_mostra_o_resumo(self):
+        consulta = vendas.consultar({'comodato': False}, escopo_total())
+        html = renderizar_template_local('relatorio_vendas.html', {
+            'linhas': vendas.linhas(consulta), 'totais': vendas.totais(consulta), 'filtros': {},
+        })
+
+        self.assertNotIn('Comodato x vendas comuns', html)
+        self.assertIn('Total Repasse: R$ 1500,00', html)
+
+    def test_valor_salvo_e_previa_web_nao_mudam(self):
+        self._html()
+        self.venda_joao.refresh_from_db()
+        self.assertEqual(self.venda_joao.repasse_logista, Decimal('0'))
+
+        usuario = criar_usuario('previa', permissoes=(VENDAS,), lojas=(self.loja_a,))
+        dados = cliente_logado(usuario).get(f'{BASE}vendas/previa/', {'comodato': 'true'}).json()
+        self.assertEqual(dados['results'][0]['valor_repasse'], '0.00')
+        self.assertNotIn('valor_repasse_pdf', dados['results'][0])
+        self.assertNotIn('total_repasse_pdf', dados['totais'])

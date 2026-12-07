@@ -96,5 +96,9 @@ class RelatorioVendasEntradaDinheiroTests(RelatorioComodatoCenario):
         self.assertIn('<td>R$ 0,00</td>', html)
         self.assertIn('Total Entrada em Dinheiro: R$ 150,00', html)
         # colunas existentes continuam lá
-        for coluna in ('Valor de Entrada', 'Valor de Repasse', 'Valor Total', 'Valor Juros'):
+        for coluna in ('Valor de Entrada', 'Valor de Repasse'):
             self.assertIn(f'<th>{coluna}</th>', html)
+        for coluna in ('Valor Total', 'Valor Juros'):
+            self.assertNotIn(f'<th>{coluna}</th>', html)
+        self.assertNotIn('Total Valor:', html)
+        self.assertNotIn('Total Juros:', html)
