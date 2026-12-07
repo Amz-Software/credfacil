@@ -1,8 +1,9 @@
 """PDF de um período de repasse: vendas da competência, total devido e repasses lançados.
 
-Comodato: no PDF o repasse de uma venda de comodato é o valor da entrada (o
-`repasse_logista` salvo dela é 0). É só apresentação: o valor salvo, a baixa do
-período (`pagar_periodo`) e os demais relatórios continuam usando `repasse_logista`.
+Comodato: o repasse de uma venda de comodato é 0 no PDF. A entrada é paga pelo cliente
+direto na loja (não passa pela IPX) e aparece na coluna "Entrada (paga na venda)", fora de
+qualquer soma de repasse. É só apresentação: o valor salvo, a baixa do período
+(`pagar_periodo`) e os demais relatórios continuam usando `repasse_logista`.
 """
 from decimal import Decimal
 from pathlib import Path
@@ -29,16 +30,15 @@ def _produtos(venda) -> str:
 
 
 def repasse_no_pdf(venda) -> Decimal:
-    """Repasse mostrado no PDF: a entrada no comodato; nas vendas comuns, o `repasse_logista` salvo."""
+    """Repasse mostrado no PDF: 0 no comodato (a entrada não é repasse); nas vendas comuns, o `repasse_logista` salvo."""
     if venda.comodato:
-        return Decimal(venda.valor_entrada_cliente or 0)
+        return Decimal('0')
     return venda.repasse_logista or Decimal('0')
 
 
 def _resumo_comodato(vendas: list) -> dict:
-    """Resumo "Comodato x vendas comuns" do relatório web, com o repasse do comodato = entrada."""
+    """Resumo "Comodato x vendas comuns" do relatório web (repasse do comodato = 0)."""
     resumo = resumo_comodato_vendas(vendas)
-    resumo['comodato']['repasse'] = resumo['comodato']['entrada']
     campos = ('quantidade', 'entrada', 'valor', 'juros', 'repasse', 'financiado')
     linhas = {
         grupo: {campo: moeda(valores[campo]) if campo != 'quantidade' else valores[campo] for campo in campos}

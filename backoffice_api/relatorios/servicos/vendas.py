@@ -92,7 +92,7 @@ def resumo_financeiro(vendas: QuerySet) -> dict:
     `demais_repasse` é o repasse ao lojista (só vendas comuns); `comodato_ipx` é o valor
     financiado das vendas de comodato, que fica todo com a IPX.
     `total_repasse_pdf` é o total da coluna de repasse do PDF, onde o repasse do comodato
-    aparece como a entrada (`repasse_no_pdf`); `total_repasse` segue o valor salvo.
+    é 0 (`repasse_no_pdf`; a entrada não é repasse); `total_repasse` segue o valor salvo.
     """
     linhas = list(anotar_valores_da_venda(vendas).values(*CAMPOS_TOTAIS))
     comodato = [l for l in linhas if l['comodato']]
@@ -110,7 +110,7 @@ def resumo_financeiro(vendas: QuerySet) -> dict:
         'comodato_juros': soma(_juros_da_linha(l) for l in comodato),
         'demais_juros': soma(_juros_da_linha(l) for l in demais),
         'total_repasse_pdf': soma(
-            repasse_no_pdf(l['comodato'], l['repasse_logista'], l['valor_entrada_calc']) for l in linhas
+            repasse_no_pdf(l['comodato'], l['repasse_logista']) for l in linhas
         ),
     }
 
@@ -185,7 +185,7 @@ def linha(venda) -> dict:
         'tipo': sim_nao(online, 'Online', 'Presencial'),
         'valor_entrada': venda.valor_entrada_calc,
         'valor_repasse': venda.repasse_logista,
-        'valor_repasse_pdf': repasse_no_pdf(venda.comodato, venda.repasse_logista, venda.valor_entrada_calc),
+        'valor_repasse_pdf': repasse_no_pdf(venda.comodato, venda.repasse_logista),
         'valor_total': venda.valor_contabilizado_calc,
         'valor_juros': juros(venda),
         'pagamento_bloqueado': venda.bloqueada_calc,

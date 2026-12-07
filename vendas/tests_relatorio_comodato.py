@@ -169,16 +169,18 @@ class RelatorioVendasComodatoTests(RelatorioComodatoCenario):
         self.assertEqual(corpo.count('<td>Sim</td>'), 1)
         self.assertEqual(corpo.count('<td>Não</td>'), 3)
 
-    def test_repasse_do_comodato_na_folha_e_a_entrada(self):
+    def test_repasse_do_comodato_na_folha_e_zero_e_entrada_fica_fora_do_total(self):
         response = self._get(FolhaRelatorioVendasView)
         html = response.render().content.decode()
 
-        # valor salvo: comum 1.000 + comodato 0; na folha/PDF o comodato mostra a entrada (200)
+        # valor salvo: comum 1.000 + comodato 0; a entrada (200) do comodato não entra no total de repasse
         self.assertEqual(response.context_data['total_repasse'], Decimal('1000.00'))
-        self.assertEqual(response.context_data['total_repasse_pdf'], Decimal('1200.00'))
-        self.assertIn('Total Repasse: R$ 1200,00', html)
-        self.assertIn('R$ 200,00 (entrada)', html)
-        self.assertNotIn('sem repasse', html)
+        self.assertEqual(response.context_data['total_repasse_pdf'], Decimal('1000.00'))
+        self.assertIn('Total Repasse: R$ 1000,00', html)
+        self.assertNotIn('Total Repasse: R$ 1200,00', html)
+        self.assertNotIn('(entrada)', html)
+        self.assertIn('R$ 0,00 (sem repasse)', html)
+        self.assertIn('Entrada (paga na venda)', html)
         self.assertIn('Repasse ao lojista</th>', html)
         resumo = html[html.index('Comodato x vendas comuns'):]
         self.assertIn('<td>Total</td>', resumo)
@@ -237,7 +239,7 @@ class RelatorioSolicitacoesComodatoTests(RelatorioComodatoCenario):
 
         self.assertIn('class="selo-comodato">Comodato</span>', html)
         self.assertIn('Fica com a IPX (comodato)', html)
-        self.assertIn('R$ 0,00 (sem repasse)', html)  # o repasse = entrada vale só para o PDF de vendas
+        self.assertIn('R$ 0,00 (sem repasse)', html)  # comodato sem repasse
 
     def test_folha_sem_comodato_nao_mostra_o_resumo(self):
         html = self._get(FolhaRelatorioSolicitacoesView, {'comodato': 'False'}).render().content.decode()

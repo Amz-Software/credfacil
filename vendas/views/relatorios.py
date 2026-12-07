@@ -85,14 +85,15 @@ def resumo_comodato_vendas(vendas):
     }
 
 
-def repasse_no_pdf(comodato, repasse_logista, entrada):
-    """Repasse mostrado nos PDFs de vendas: no comodato, a entrada; nas vendas comuns, o `repasse_logista`.
+def repasse_no_pdf(comodato, repasse_logista):
+    """Repasse mostrado nos PDFs de vendas: 0 no comodato; nas vendas comuns, o `repasse_logista`.
 
-    Só apresentação: o `repasse_logista` salvo do comodato continua 0 e é ele que a baixa
-    de repasse e os demais relatórios somam.
+    No comodato o lojista não recebe repasse: a entrada é paga pelo cliente direto na loja e
+    nunca passa pela IPX, então não entra em nenhuma soma de repasse. Só apresentação: o
+    `repasse_logista` salvo e a baixa de repasse não mudam.
     """
     if comodato:
-        return entrada or ZERO
+        return ZERO
     return repasse_logista or ZERO
 
 
@@ -410,10 +411,8 @@ class FolhaRelatorioVendasView(PermissionRequiredMixin, TemplateView):
         self.total_entrada_dinheiro = sum((v.valor_entrada_dinheiro for v in self.vendas), ZERO)
         self.total_repasse = sum(v.repasse_logista for v in self.vendas)
         self.resumo_comodato = resumo_comodato_vendas(self.vendas)
-        # No PDF o repasse do comodato é a entrada (o valor salvo segue 0; ver repasse_no_pdf).
-        self.total_repasse_pdf = sum(
-            (repasse_no_pdf(v.comodato, v.repasse_logista, v.valor_entrada_cliente) for v in self.vendas), ZERO,
-        )
+        # No PDF o repasse do comodato é 0; a entrada fica fora da soma (ver repasse_no_pdf).
+        self.total_repasse_pdf = sum((repasse_no_pdf(v.comodato, v.repasse_logista) for v in self.vendas), ZERO)
 
         # guarda strings formatadas
         self.data_inicial_str = datetime.strptime(data_inicial, '%Y-%m-%d').strftime("%d/%m/%Y") if data_inicial else None

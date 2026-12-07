@@ -131,7 +131,7 @@ class PdfDoPeriodoTests(TestCase):
 
 
 class PdfDoPeriodoComodatoTests(TestCase):
-    """No PDF, o repasse do comodato é a entrada; o valor salvo (repasse_logista = 0) não muda."""
+    """No PDF, o repasse do comodato é 0 e a entrada (paga na loja) fica fora do total; o valor salvo não muda."""
 
     def setUp(self):
         self.loja = criar_loja('Multicell Teste')
@@ -155,26 +155,26 @@ class PdfDoPeriodoComodatoTests(TestCase):
     def _contexto(self) -> dict:
         return _contexto(resumo_do_periodo(self.loja, self.dia))
 
-    def test_linhas_tem_coluna_comodato_entrada_e_repasse_do_comodato_igual_a_entrada(self):
+    def test_linhas_tem_coluna_comodato_entrada_e_repasse_do_comodato_zero(self):
         vendas = self._contexto()['vendas']
 
         linhas = [(v['numero'], v['comodato'], v['entrada'], v['repasse']) for v in vendas]
         self.assertEqual(linhas, [
             (self.comum.pk, False, '0,00', '300,00'),
-            (self.comodato.pk, True, '200,00', '200,00'),
+            (self.comodato.pk, True, '200,00', '0,00'),
         ])
 
-    def test_total_e_resumo_somam_a_entrada_do_comodato(self):
+    def test_total_e_resumo_nao_somam_a_entrada_do_comodato(self):
         contexto = self._contexto()
 
-        self.assertEqual(contexto['total'], '500,00')
+        self.assertEqual(contexto['total'], '300,00')  # entrada de 200 do comodato fora do total
         resumo = contexto['resumo_comodato']
         self.assertEqual(resumo['comum']['repasse'], '300,00')
         self.assertEqual(
             {campo: resumo['comodato'][campo] for campo in ('quantidade', 'entrada', 'repasse', 'financiado')},
-            {'quantidade': 1, 'entrada': '200,00', 'repasse': '200,00', 'financiado': '1.000,00'},
+            {'quantidade': 1, 'entrada': '200,00', 'repasse': '0,00', 'financiado': '1.000,00'},
         )
-        self.assertEqual((resumo['total']['quantidade'], resumo['total']['repasse']), (2, '500,00'))
+        self.assertEqual((resumo['total']['quantidade'], resumo['total']['repasse']), (2, '300,00'))
 
     @mock.patch('backoffice_api.lojas.pdf_repasse.gerar_pdf', return_value=b'%PDF-falso')
     def test_html_tem_coluna_comodato_depois_de_produto_e_resumo_no_final(self, gerar_pdf):
@@ -182,14 +182,15 @@ class PdfDoPeriodoComodatoTests(TestCase):
         html = gerar_pdf.call_args.args[0]
 
         self.assertLess(html.index('>Produto</th>'), html.index('>Comodato</th>'))
-        self.assertLess(html.index('>Comodato</th>'), html.index('>Entrada</th>'))
+        self.assertLess(html.index('>Comodato</th>'), html.index('>Entrada (paga na venda)</th>'))
         self.assertIn('<td>Sim</td>', html)
         self.assertIn('<td>Não</td>', html)
         self.assertLess(html.index('Repasses lançados'), html.index('Comodato x vendas comuns'))
-        self.assertIn('R$ 200,00 (entrada)', html)
+        self.assertIn('R$ 0,00 (sem repasse)', html)
+        self.assertNotIn('(entrada)', html)
 
     def test_valor_salvo_e_baixa_do_periodo_nao_mudam(self):
-        # O PDF mostra R$ 500,00, mas o valor salvo e a baixa seguem só com o repasse das vendas comuns.
+        # O PDF e a baixa batem: só o repasse das vendas comuns.
         self._contexto()
 
         self.comodato.refresh_from_db()

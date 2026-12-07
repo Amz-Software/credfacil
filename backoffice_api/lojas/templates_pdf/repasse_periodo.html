@@ -32,7 +32,7 @@
       <th style="width: 14%;">CPF</th>
       <th style="width: 16%;">Produto</th>
       <th style="width: 10%;" class="nowrap">Comodato</th>
-      <th style="width: 11%;" class="text-right">Entrada</th>
+      <th style="width: 11%;" class="text-right">Entrada (paga na venda)</th>
       <th style="width: 13%;" class="text-right">Repasse</th>
     </tr>
   </thead>
@@ -56,7 +56,7 @@
     <tr><td colspan="7">Total</td><td class="text-right nowrap">R$ {{ total }}</td></tr>
   </tfoot>
 </table>
-{% if tem_comodato %}<p class="nota">No comodato, o repasse ao lojista é o valor da entrada; o valor financiado fica com a IPX.</p>{% endif %}
+{% if tem_comodato %}<p class="nota">No comodato não há repasse ao lojista: a entrada é paga pelo cliente direto na loja e não entra no total; o valor financiado fica com a IPX.</p>{% endif %}
 
 <div class="titulo-secao">Repasses lançados</div>
 <table>
@@ -94,7 +94,7 @@
     <tr>
       <th>Tipo</th>
       <th class="text-right">Vendas</th>
-      <th class="text-right">Entrada</th>
+      <th class="text-right">Entrada (paga na venda)</th>
       <th class="text-right">Valor total</th>
       <th class="text-right">Juros</th>
       <th class="text-right">Repasse ao lojista</th>
@@ -120,7 +120,7 @@
       <td class="text-right">R$ {{ linha.entrada }}</td>
       <td class="text-right">R$ {{ linha.valor }}</td>
       <td class="text-right">R$ {{ linha.juros }}</td>
-      <td class="text-right">R$ {{ linha.repasse }} (entrada)</td>
+      <td class="text-right">R$ {{ linha.repasse }} (sem repasse)</td>
       <td class="text-right">R$ {{ linha.financiado }}</td>
     </tr>
     {% endwith %}

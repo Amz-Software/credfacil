@@ -227,18 +227,19 @@ class PdfVendasRepasseDoComodatoTests(CarteiraComComodato):
             'linhas': vendas.linhas(consulta), 'totais': vendas.totais(consulta), 'filtros': {},
         })
 
-    def test_linha_do_comodato_tem_repasse_no_pdf_igual_a_entrada(self):
+    def test_linha_do_comodato_tem_repasse_no_pdf_zero(self):
         linhas = {l['cliente']: l for l in vendas.linhas(vendas.consultar({}, escopo_total()))}
 
         joao, maria = linhas['João Lima'], linhas['Maria Souza']
-        self.assertEqual((joao['valor_repasse'], joao['valor_repasse_pdf']), (Decimal('0'), Decimal('150.00')))
+        self.assertEqual((joao['valor_repasse'], joao['valor_repasse_pdf']), (Decimal('0'), Decimal('0')))
+        self.assertEqual(joao['valor_entrada'], Decimal('150.00'))  # entrada fica em coluna à parte
         self.assertEqual(maria['valor_repasse_pdf'], maria['valor_repasse'])  # venda comum: o salvo
 
-    def test_totais_do_pdf_somam_a_entrada_do_comodato(self):
+    def test_totais_do_pdf_nao_somam_a_entrada_do_comodato(self):
         totais = vendas.totais(vendas.consultar({}, escopo_total()))
 
         self.assertEqual(totais['total_repasse'], Decimal('1500.00'))  # valor salvo
-        self.assertEqual(totais['total_repasse_pdf'], Decimal('1650.00'))
+        self.assertEqual(totais['total_repasse_pdf'], Decimal('1500.00'))  # = total salvo; sem a entrada de 150
         self.assertEqual(totais['comodato_entrada'], Decimal('150.00'))
         self.assertEqual(totais['demais_entrada'], Decimal('200.00'))
         self.assertEqual(totais['comodato_juros'] + totais['demais_juros'], totais['total_juros'])
@@ -253,12 +254,13 @@ class PdfVendasRepasseDoComodatoTests(CarteiraComComodato):
         # Sim: comodato do João. Não: comodato das 4 comuns + 2ª compra das 5 vendas.
         self.assertEqual(html.count('<td>Sim</td>'), 1)
         self.assertEqual(html.count('<td>Não</td>'), 9)
-        self.assertIn('Total Repasse: R$ 1650,00', html)
+        self.assertIn('Total Repasse: R$ 1500,00', html)
         for removido in ('Valor Total', 'Valor Juros', 'Total Valor:', 'Total Juros:'):
             self.assertNotIn(removido, html)
         self.assertLess(html.index('Total Repasse'), html.index('Comodato x vendas comuns'))
-        self.assertIn('R$ 150,00 (entrada)', html)
-        self.assertNotIn('sem repasse', html)
+        self.assertIn('R$ 0,00 (sem repasse)', html)
+        self.assertNotIn('(entrada)', html)
+        self.assertIn('Entrada (paga na venda)', html)
 
     def test_sem_comodato_nao_mostra_o_resumo(self):
         consulta = vendas.consultar({'comodato': False}, escopo_total())

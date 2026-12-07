@@ -2,13 +2,13 @@
   Resumo comodato x vendas comuns (relatórios impressos de vendas/solicitações).
   Parâmetro: resumo = vendas.views.relatorios.resumo_comodato_vendas(...)
   Opcionais: qtd_comodato / qtd_comum / rotulo_quantidade (para contar solicitações em vez de vendas).
-  repasse_comodato_entrada=True (PDF de vendas): o repasse do comodato aparece como o valor da
-  entrada e entra uma linha de total; pede total_vendas e total_entrada; sem as colunas Valor Total e Juros
-  e total_repasse (já com a entrada do comodato). Só apresentação: o repasse salvo segue 0.
+  repasse_comodato_entrada=True (PDF de vendas): o repasse do comodato é 0 (a entrada é paga na
+  loja e fica fora do repasse), a coluna de entrada é rotulada e entra uma linha de total; pede total_vendas e total_entrada; sem as colunas Valor Total e Juros
+  e total_repasse. Só apresentação: o repasse salvo segue 0.
 {% endcomment %}
 <p class="resumo-comodato-titulo">Comodato x vendas comuns</p>
 {% if repasse_comodato_entrada %}
-<p class="resumo-comodato-nota">No comodato, o repasse ao lojista é o valor da entrada; o valor financiado fica com a IPX. O cliente paga igual.</p>
+<p class="resumo-comodato-nota">No comodato não há repasse ao lojista: a entrada é paga pelo cliente direto na loja e não entra no total de repasse; o valor financiado fica com a IPX. O cliente paga igual.</p>
 {% else %}
 <p class="resumo-comodato-nota">Venda de comodato não tem repasse ao lojista: o valor financiado fica com a IPX. O cliente paga igual.</p>
 {% endif %}
@@ -17,7 +17,7 @@
         <tr>
             <th>Tipo</th>
             <th>{{ rotulo_quantidade|default:"Vendas" }}</th>
-            <th>Entrada</th>
+            <th>Entrada{% if repasse_comodato_entrada %} (paga na venda){% endif %}</th>
             {% if not repasse_comodato_entrada %}<th>Valor Total</th>
             <th>Juros</th>{% endif %}
             <th>{% if repasse_comodato_entrada %}Repasse ao lojista{% else %}Repasse ao lojista (vendas comuns){% endif %}</th>
@@ -40,7 +40,7 @@
             <td>R$ {{ resumo.comodato.entrada|floatformat:2 }}</td>
             {% if not repasse_comodato_entrada %}<td>R$ {{ resumo.comodato.valor|floatformat:2 }}</td>
             <td>R$ {{ resumo.comodato.juros|floatformat:2 }}</td>{% endif %}
-            <td>{% if repasse_comodato_entrada %}R$ {{ resumo.comodato.entrada|floatformat:2 }} (entrada){% else %}R$ 0,00 (sem repasse){% endif %}</td>
+            <td>R$ 0,00 (sem repasse)</td>
             <td>R$ {{ resumo.comodato.financiado|floatformat:2 }}</td>
         </tr>
     </tbody>

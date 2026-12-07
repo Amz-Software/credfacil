@@ -96,7 +96,7 @@
                     <th>2ª Compra</th>
                     <th>Consulta Serasa</th>
                     <th>Tipo</th>
-                    <th>Valor de Entrada</th>
+                    <th>Entrada (paga na venda)</th>
                     <th>Entrada em Dinheiro</th>
                     <th>Valor de Repasse</th>
                 </tr>
@@ -138,7 +138,7 @@
                     <td>{{ venda.analises_credito_venda.first.analise_online|yesno:"Online,Presencial" }}</td>
                     <td>R$ {{ venda.valor_entrada_cliente|floatformat:2 }}</td>
                     <td>R$ {{ venda.valor_entrada_dinheiro|floatformat:2 }}</td>
-                    <td>R$ {% if venda.comodato %}{{ venda.valor_entrada_cliente|floatformat:2 }}{% else %}{{ venda.repasse_logista|floatformat:2 }}{% endif %}</td>
+                    <td>R$ {% if venda.comodato %}0.00{% else %}{{ venda.repasse_logista|floatformat:2 }}{% endif %}</td>
                 </tr>
                 {% endwith %}
                 {% empty %}
