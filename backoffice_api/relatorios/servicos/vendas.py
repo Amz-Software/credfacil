@@ -11,6 +11,7 @@ from django.db.models import Exists, F, IntegerField, OuterRef, Prefetch, QueryS
 from django.db.models.functions import Coalesce
 
 from vendas.models import AnaliseCreditoCliente, Pagamento, PreAnaliseRapida, ProdutoVenda, Venda
+from vendas.views.relatorios import repasse_no_pdf
 
 from .comum import (
     DINHEIRO,
@@ -81,25 +82,36 @@ def _financiado_da_linha(linha: dict) -> Decimal:
     return financiado(linha['comodato'], linha['repasse_logista'], linha['valor_produtos_calc'], linha['valor_entrada_calc'])
 
 
+def _juros_da_linha(linha: dict) -> Decimal:
+    return _juros(linha['valor_total_calc'], linha['valor_entrada_calc'], _financiado_da_linha(linha), linha['qtd_itens_calc'])
+
+
 def resumo_financeiro(vendas: QuerySet) -> dict:
     """Totais de valores das vendas, separando comodato (repasse 0, fica com a IPX) das demais.
 
     `demais_repasse` é o repasse ao lojista (só vendas comuns); `comodato_ipx` é o valor
     financiado das vendas de comodato, que fica todo com a IPX.
+    `total_repasse_pdf` é o total da coluna de repasse do PDF, onde o repasse do comodato
+    aparece como a entrada (`repasse_no_pdf`); `total_repasse` segue o valor salvo.
     """
     linhas = list(anotar_valores_da_venda(vendas).values(*CAMPOS_TOTAIS))
     comodato = [l for l in linhas if l['comodato']]
+    demais = [l for l in linhas if not l['comodato']]
     return {
         'total_entrada': soma(l['valor_entrada_calc'] for l in linhas),
         'total_repasse': soma(l['repasse_logista'] for l in linhas),
         'total_valor': soma(l['valor_total_calc'] for l in linhas),
-        'total_juros': soma(
-            _juros(l['valor_total_calc'], l['valor_entrada_calc'], _financiado_da_linha(l), l['qtd_itens_calc'])
-            for l in linhas
-        ),
+        'total_juros': soma(_juros_da_linha(l) for l in linhas),
         **separar_comodato(linhas, lambda l: l['comodato'], lambda l: l['valor_total_calc']),
         'comodato_ipx': soma(_financiado_da_linha(l) for l in comodato),
-        'demais_repasse': soma(l['repasse_logista'] for l in linhas if not l['comodato']),
+        'demais_repasse': soma(l['repasse_logista'] for l in demais),
+        'comodato_entrada': soma(l['valor_entrada_calc'] for l in comodato),
+        'demais_entrada': soma(l['valor_entrada_calc'] for l in demais),
+        'comodato_juros': soma(_juros_da_linha(l) for l in comodato),
+        'demais_juros': soma(_juros_da_linha(l) for l in demais),
+        'total_repasse_pdf': soma(
+            repasse_no_pdf(l['comodato'], l['repasse_logista'], l['valor_entrada_calc']) for l in linhas
+        ),
     }
 
 
@@ -173,6 +185,7 @@ def linha(venda) -> dict:
         'tipo': sim_nao(online, 'Online', 'Presencial'),
         'valor_entrada': venda.valor_entrada_calc,
         'valor_repasse': venda.repasse_logista,
+        'valor_repasse_pdf': repasse_no_pdf(venda.comodato, venda.repasse_logista, venda.valor_entrada_calc),
         'valor_total': venda.valor_contabilizado_calc,
         'valor_juros': juros(venda),
         'pagamento_bloqueado': venda.bloqueada_calc,

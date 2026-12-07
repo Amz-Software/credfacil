@@ -91,6 +91,7 @@
                     <th>Vendedor</th>
                     <th>Parcelas</th>
                     <th>Produtos</th>
+                    <th>Comodato</th>
                     <th>Status Solicitação</th>
                     <th>2ª Compra</th>
                     <th>Consulta Serasa</th>
@@ -118,6 +119,7 @@
                         N/A
                         {% endfor %}
                     </td>
+                    <td>{{ venda.comodato|yesno:"Sim,Não" }}</td>
                     <td>
                         {% if ac.status == "A" %}
                             Aprovada
@@ -138,7 +140,7 @@
                     <td>{{ venda.analises_credito_venda.first.analise_online|yesno:"Online,Presencial" }}</td>
                     <td>R$ {{ venda.valor_entrada_cliente|floatformat:2 }}</td>
                     <td>R$ {{ venda.valor_entrada_dinheiro|floatformat:2 }}</td>
-                    <td>R$ {{ venda.repasse_logista|floatformat:2 }}</td>
+                    <td>R$ {% if venda.comodato %}{{ venda.valor_entrada_cliente|floatformat:2 }}{% else %}{{ venda.repasse_logista|floatformat:2 }}{% endif %}</td>
                     <td>R$ {{ venda.pagamentos_valor_total|floatformat:2 }}</td>
                     <td>R$ {{ venda.juros|floatformat:2 }}</td>
                 </tr>
@@ -151,7 +153,7 @@
                     <td colspan="3"><strong>Total de Vendas: {{ total_vendas }}</strong></td>
                     <td colspan="2"><strong>Total Entrada: R$ {{ total_entrada|floatformat:2 }}</strong></td>
                     <td colspan="2"><strong>Total Entrada em Dinheiro: R$ {{ total_entrada_dinheiro|floatformat:2 }}</strong></td>
-                    <td colspan="4"><strong>Total Repasse: R$ {{ total_repasse|floatformat:2 }}</strong></td>
+                    <td colspan="5"><strong>Total Repasse: R$ {{ total_repasse_pdf|floatformat:2 }}</strong></td>
                     <td colspan="2"><strong>Total Valor: R$ {{ total_valor|floatformat:2 }}</strong></td>
                     <td colspan="2"><strong>Total Juros: R$ {{ total_juros|floatformat:2 }}</strong></td>
                 </tr>
@@ -159,7 +161,7 @@
         </table>
 
         {% if resumo_comodato.comodato.quantidade %}
-        {% include "relatorios/_resumo_comodato_vendas.html" with resumo=resumo_comodato %}
+        {% include "relatorios/_resumo_comodato_vendas.html" with resumo=resumo_comodato repasse_comodato_entrada=True total_repasse=total_repasse_pdf total_vendas=total_vendas total_entrada=total_entrada total_valor=total_valor total_juros=total_juros %}
         {% endif %}
     </div>
 

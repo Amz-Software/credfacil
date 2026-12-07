@@ -1,5 +1,6 @@
 {% extends "components/report_base.html" %}
-{% comment %} PDF do relatório de vendas (mesmas colunas da folha vendas/templates/relatorios/folha_relatorio_vendas.html). {% endcomment %}
+{% comment %} PDF do relatório de vendas (mesmas colunas da folha vendas/templates/relatorios/folha_relatorio_vendas.html).
+  Comodato: o Valor de Repasse da venda de comodato é a entrada (só no PDF; o repasse salvo segue 0). {% endcomment %}
 {% block report_title %}{{ titulo }}{% endblock %}
 {% block report_page_size %}{{ tamanho_pagina|default:'A4 landscape' }}{% endblock %}
 {% block report_head %}
@@ -8,6 +9,9 @@
   .filtros { margin-bottom: 8px; color: #444; }
   .selo-comodato { display: inline-block; margin-left: 3px; padding: 0 3px; border: 1px solid #6f42c1; border-radius: 2px; color: #6f42c1; font-size: 85%; font-weight: 700; }
   .comodato-resumo td { background: #f3eefb; }
+  .nota { margin: 4px 0 0; color: #555; }
+  .titulo-resumo { margin: 12px 0 4px; font-size: 9pt; font-weight: 700; }
+  table.resumo-comodato { width: auto; min-width: 60%; }
 {% endblock %}
 {% block report_header_meta %}<div class="meta">{{ titulo }} · Emitido por {{ usuario.get_username }}</div>{% endblock %}
 {% block report_content %}
@@ -18,7 +22,7 @@
 </div>
 <table>
   <thead><tr>
-    <th>Loja</th><th>Cliente</th><th>Data</th><th>Vendedor</th><th>Parcelas</th><th>Produtos</th>
+    <th>Loja</th><th>Cliente</th><th>Data</th><th>Vendedor</th><th>Parcelas</th><th>Produtos</th><th>Comodato</th>
     <th>Status Solicitação</th><th>2ª Compra</th><th>Consulta Serasa</th><th>Tipo</th>
     <th>Valor de Entrada</th><th>Valor de Repasse</th><th>Valor Total</th><th>Valor Juros</th>
   </tr></thead>
@@ -28,29 +32,60 @@
       <td>{{ l.loja|title }}</td><td>{{ l.cliente|title }}{% if l.comodato %} <span class="selo-comodato">Comodato</span>{% endif %}</td><td>{{ l.data_venda|date:"d/m/Y H:i" }}</td>
       <td>{{ l.vendedor|title }}</td><td>{{ l.parcelas }}</td>
       <td>{% for p in l.produtos %}{{ p|title }}{% if not forloop.last %}, {% endif %}{% empty %}N/A{% endfor %}</td>
+      <td>{{ l.comodato|yesno:"Sim,Não" }}</td>
       <td>{{ l.status_solicitacao_rotulo }}</td><td>{{ l.segunda_compra|yesno:"Sim,Não" }}</td>
       <td>{{ l.consulta_serasa }}</td><td>{{ l.tipo }}</td>
       <td class="text-right">R$ {{ l.valor_entrada|floatformat:2 }}</td>
-      <td class="text-right">R$ {{ l.valor_repasse|floatformat:2 }}</td>
+      <td class="text-right">R$ {{ l.valor_repasse_pdf|floatformat:2 }}</td>
       <td class="text-right">R$ {{ l.valor_total|floatformat:2 }}</td>
       <td class="text-right">R$ {{ l.valor_juros|floatformat:2 }}</td>
     </tr>
   {% empty %}
-    <tr><td colspan="14" class="text-center">Nenhuma venda encontrada com os filtros informados.</td></tr>
+    <tr><td colspan="15" class="text-center">Nenhuma venda encontrada com os filtros informados.</td></tr>
   {% endfor %}
   </tbody>
   <tfoot><tr>
     <td colspan="3">Total de Vendas: {{ totais.total_vendas }}</td>
     <td colspan="2">Total Entrada: R$ {{ totais.total_entrada|floatformat:2 }}</td>
-    <td colspan="4">Total Repasse: R$ {{ totais.total_repasse|floatformat:2 }}</td>
+    <td colspan="5">Total Repasse: R$ {{ totais.total_repasse_pdf|floatformat:2 }}</td>
     <td colspan="2">Total Valor: R$ {{ totais.total_valor|floatformat:2 }}</td>
     <td colspan="3">Total Juros: R$ {{ totais.total_juros|floatformat:2 }}</td>
-  </tr>
-  {% if totais.comodato_quantidade %}<tr class="comodato-resumo">
-    <td colspan="5">Vendas comuns: {{ totais.demais_quantidade }} · R$ {{ totais.demais_valor|floatformat:2 }}</td>
-    <td colspan="4">Repasse ao lojista (só comuns): R$ {{ totais.demais_repasse|floatformat:2 }}</td>
-    <td colspan="3">Comodato: {{ totais.comodato_quantidade }} · R$ {{ totais.comodato_valor|floatformat:2 }}</td>
-    <td colspan="2">Fica com a IPX (comodato): R$ {{ totais.comodato_ipx|floatformat:2 }}</td>
-  </tr>{% endif %}</tfoot>
+  </tr></tfoot>
 </table>
+{% if totais.comodato_quantidade %}
+<p class="nota">No comodato, o Valor de Repasse é o valor da entrada; o valor financiado fica com a IPX.</p>
+<div class="titulo-resumo">Comodato x vendas comuns</div>
+<table class="resumo-comodato">
+  <thead><tr>
+    <th>Tipo</th><th class="text-right">Vendas</th><th class="text-right">Entrada</th><th class="text-right">Valor Total</th>
+    <th class="text-right">Juros</th><th class="text-right">Repasse ao lojista</th><th class="text-right">Fica com a IPX (comodato)</th>
+  </tr></thead>
+  <tbody>
+    <tr>
+      <td>Vendas comuns</td><td class="text-right">{{ totais.demais_quantidade }}</td>
+      <td class="text-right">R$ {{ totais.demais_entrada|floatformat:2 }}</td>
+      <td class="text-right">R$ {{ totais.demais_valor|floatformat:2 }}</td>
+      <td class="text-right">R$ {{ totais.demais_juros|floatformat:2 }}</td>
+      <td class="text-right">R$ {{ totais.demais_repasse|floatformat:2 }}</td>
+      <td class="text-right">-</td>
+    </tr>
+    <tr class="comodato-resumo">
+      <td>Comodato</td><td class="text-right">{{ totais.comodato_quantidade }}</td>
+      <td class="text-right">R$ {{ totais.comodato_entrada|floatformat:2 }}</td>
+      <td class="text-right">R$ {{ totais.comodato_valor|floatformat:2 }}</td>
+      <td class="text-right">R$ {{ totais.comodato_juros|floatformat:2 }}</td>
+      <td class="text-right">R$ {{ totais.comodato_entrada|floatformat:2 }} (entrada)</td>
+      <td class="text-right">R$ {{ totais.comodato_ipx|floatformat:2 }}</td>
+    </tr>
+  </tbody>
+  <tfoot><tr>
+    <td>Total</td><td class="text-right">{{ totais.total_vendas }}</td>
+    <td class="text-right">R$ {{ totais.total_entrada|floatformat:2 }}</td>
+    <td class="text-right">R$ {{ totais.total_valor|floatformat:2 }}</td>
+    <td class="text-right">R$ {{ totais.total_juros|floatformat:2 }}</td>
+    <td class="text-right">R$ {{ totais.total_repasse_pdf|floatformat:2 }}</td>
+    <td class="text-right">R$ {{ totais.comodato_ipx|floatformat:2 }}</td>
+  </tr></tfoot>
+</table>
+{% endif %}
 {% endblock %}

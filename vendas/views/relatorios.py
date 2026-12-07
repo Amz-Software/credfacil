@@ -85,6 +85,17 @@ def resumo_comodato_vendas(vendas):
     }
 
 
+def repasse_no_pdf(comodato, repasse_logista, entrada):
+    """Repasse mostrado nos PDFs de vendas: no comodato, a entrada; nas vendas comuns, o `repasse_logista`.
+
+    Só apresentação: o `repasse_logista` salvo do comodato continua 0 e é ele que a baixa
+    de repasse e os demais relatórios somam.
+    """
+    if comodato:
+        return entrada or ZERO
+    return repasse_logista or ZERO
+
+
 def _clientes_quitados_por_loja(pagamento_ids):
     """Retorna IDs de clientes com pagamento IPX integralmente quitado por loja.
 
@@ -399,6 +410,10 @@ class FolhaRelatorioVendasView(PermissionRequiredMixin, TemplateView):
         self.total_entrada_dinheiro = sum((v.valor_entrada_dinheiro for v in self.vendas), ZERO)
         self.total_repasse = sum(v.repasse_logista for v in self.vendas)
         self.resumo_comodato = resumo_comodato_vendas(self.vendas)
+        # No PDF o repasse do comodato é a entrada (o valor salvo segue 0; ver repasse_no_pdf).
+        self.total_repasse_pdf = sum(
+            (repasse_no_pdf(v.comodato, v.repasse_logista, v.valor_entrada_cliente) for v in self.vendas), ZERO,
+        )
 
         # guarda strings formatadas
         self.data_inicial_str = datetime.strptime(data_inicial, '%Y-%m-%d').strftime("%d/%m/%Y") if data_inicial else None
@@ -420,6 +435,7 @@ class FolhaRelatorioVendasView(PermissionRequiredMixin, TemplateView):
             'total_entrada': self.total_entrada,
             'total_entrada_dinheiro': self.total_entrada_dinheiro,
             'total_repasse': self.total_repasse,
+            'total_repasse_pdf': self.total_repasse_pdf,
             'resumo_comodato': self.resumo_comodato,
             'data_inicial': self.data_inicial_str,
             'data_final': self.data_final_str,

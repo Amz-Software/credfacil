@@ -156,8 +156,39 @@ class RelatorioVendasComodatoTests(RelatorioComodatoCenario):
 
         self.assertIn('class="selo-comodato">Comodato</span>', html)
         self.assertEqual(html.count('class="linha-comodato"'), 2)  # linha da venda + linha do resumo
-        self.assertIn('Repasse ao lojista (vendas comuns)', html)
         self.assertIn('Fica com a IPX (comodato)', html)
+
+    def test_folha_tem_coluna_comodato_depois_de_produtos(self):
+        html = self._get(FolhaRelatorioVendasView).render().content.decode()
+
+        cabecalho = html[html.index('<thead>'):html.index('</thead>')]
+        self.assertLess(cabecalho.index('<th>Produtos</th>'), cabecalho.index('<th>Comodato</th>'))
+        self.assertLess(cabecalho.index('<th>Comodato</th>'), cabecalho.index('<th>Status Solicitação</th>'))
+        corpo = html[html.index('<tbody>'):html.index('</tbody>')]
+        # Sim: comodato da venda de comodato. Não: comodato da venda comum + 2ª compra das duas vendas.
+        self.assertEqual(corpo.count('<td>Sim</td>'), 1)
+        self.assertEqual(corpo.count('<td>Não</td>'), 3)
+
+    def test_repasse_do_comodato_na_folha_e_a_entrada(self):
+        response = self._get(FolhaRelatorioVendasView)
+        html = response.render().content.decode()
+
+        # valor salvo: comum 1.000 + comodato 0; na folha/PDF o comodato mostra a entrada (200)
+        self.assertEqual(response.context_data['total_repasse'], Decimal('1000.00'))
+        self.assertEqual(response.context_data['total_repasse_pdf'], Decimal('1200.00'))
+        self.assertIn('Total Repasse: R$ 1200,00', html)
+        self.assertIn('R$ 200,00 (entrada)', html)
+        self.assertNotIn('sem repasse', html)
+        self.assertIn('Repasse ao lojista</th>', html)
+        resumo = html[html.index('Comodato x vendas comuns'):]
+        self.assertIn('<td>Total</td>', resumo)
+        self.venda_comodato.refresh_from_db()
+        self.assertEqual(self.venda_comodato.repasse_logista, Decimal('0'))
+
+    def test_folha_so_de_comuns_soma_so_o_repasse_salvo(self):
+        response = self._get(FolhaRelatorioVendasView, {'comodato': 'False'})
+
+        self.assertEqual(response.context_data['total_repasse_pdf'], Decimal('1000.00'))
 
     def test_folha_sem_comodato_nao_mostra_o_resumo(self):
         html = self._get(FolhaRelatorioVendasView, {'comodato': 'False'}).render().content.decode()
@@ -206,6 +237,7 @@ class RelatorioSolicitacoesComodatoTests(RelatorioComodatoCenario):
 
         self.assertIn('class="selo-comodato">Comodato</span>', html)
         self.assertIn('Fica com a IPX (comodato)', html)
+        self.assertIn('R$ 0,00 (sem repasse)', html)  # o repasse = entrada vale só para o PDF de vendas
 
     def test_folha_sem_comodato_nao_mostra_o_resumo(self):
         html = self._get(FolhaRelatorioSolicitacoesView, {'comodato': 'False'}).render().content.decode()
