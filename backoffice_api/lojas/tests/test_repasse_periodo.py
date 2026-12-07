@@ -9,6 +9,11 @@ from django.test import TestCase
 
 from backoffice_api.tests.fabricas import cliente_logado, criar_loja, criar_usuario
 from financeiro.models import Repasse
+from produtos.models import Marca, Produto
+from vendas.models import Pagamento, ProdutoVenda, TipoPagamento
+
+from ..pdf_repasse import _contexto, resposta_pdf_do_periodo
+from ..repasse_periodo import pagar_periodo, resumo_do_periodo
 
 from .fabricas import URL_BASE, criar_repasse, criar_venda, ultima_auditoria
 
@@ -123,3 +128,71 @@ class PdfDoPeriodoTests(TestCase):
         cliente = self._cliente('financeiro.view_repasse')
         self.assertEqual(cliente.get(URL_PDF, self._parametros(dia=self.dia.replace(day=15))).status_code, 422)
         self.assertEqual(cliente.get(URL_PDF, {'loja': self.loja_a.pk, 'data': 'xx'}).status_code, 400)
+
+
+class PdfDoPeriodoComodatoTests(TestCase):
+    """No PDF, o repasse do comodato é a entrada; o valor salvo (repasse_logista = 0) não muda."""
+
+    def setUp(self):
+        self.loja = criar_loja('Multicell Teste')
+        mes = _mes_anterior()
+        self.dia = mes.replace(day=16)
+        self.comum = criar_venda(self.loja, mes.replace(day=7), repasse='300.00')
+        self.comodato = criar_venda(self.loja, mes.replace(day=8), repasse='0')
+        self.comodato.comodato = True
+        self.comodato.save(update_fields=['comodato'])
+        produto = Produto.objects.create(
+            nome='Galaxy A15', valor=Decimal('1200.00'), entrada_cliente=Decimal('200.00'),
+            marca=Marca.objects.create(nome='Samsung'),
+        )
+        ProdutoVenda.objects.create(
+            venda=self.comodato, produto=produto, valor_unitario=Decimal('1200.00'), quantidade=1, loja=self.loja)
+        for nome, valor, parcelas in (('ENTRADA', '200.00', 1), ('IPX', '1400.00', 10)):
+            Pagamento.objects.create(
+                venda=self.comodato, tipo_pagamento=TipoPagamento.objects.create(nome=nome),
+                valor=Decimal(valor), parcelas=parcelas, loja=self.loja, data_primeira_parcela=self.dia)
+
+    def _contexto(self) -> dict:
+        return _contexto(resumo_do_periodo(self.loja, self.dia))
+
+    def test_linhas_tem_coluna_comodato_entrada_e_repasse_do_comodato_igual_a_entrada(self):
+        vendas = self._contexto()['vendas']
+
+        linhas = [(v['numero'], v['comodato'], v['entrada'], v['repasse']) for v in vendas]
+        self.assertEqual(linhas, [
+            (self.comum.pk, False, '0,00', '300,00'),
+            (self.comodato.pk, True, '200,00', '200,00'),
+        ])
+
+    def test_total_e_resumo_somam_a_entrada_do_comodato(self):
+        contexto = self._contexto()
+
+        self.assertEqual(contexto['total'], '500,00')
+        resumo = contexto['resumo_comodato']
+        self.assertEqual(resumo['comum']['repasse'], '300,00')
+        self.assertEqual(
+            {campo: resumo['comodato'][campo] for campo in ('quantidade', 'entrada', 'repasse', 'financiado')},
+            {'quantidade': 1, 'entrada': '200,00', 'repasse': '200,00', 'financiado': '1.000,00'},
+        )
+        self.assertEqual((resumo['total']['quantidade'], resumo['total']['repasse']), (2, '500,00'))
+
+    @mock.patch('backoffice_api.lojas.pdf_repasse.gerar_pdf', return_value=b'%PDF-falso')
+    def test_html_tem_coluna_comodato_depois_de_produto_e_resumo_no_final(self, gerar_pdf):
+        resposta_pdf_do_periodo(resumo_do_periodo(self.loja, self.dia))
+        html = gerar_pdf.call_args.args[0]
+
+        self.assertLess(html.index('>Produto</th>'), html.index('>Comodato</th>'))
+        self.assertLess(html.index('>Comodato</th>'), html.index('>Entrada</th>'))
+        self.assertIn('<td>Sim</td>', html)
+        self.assertIn('<td>Não</td>', html)
+        self.assertLess(html.index('Repasses lançados'), html.index('Comodato x vendas comuns'))
+        self.assertIn('R$ 200,00 (entrada)', html)
+
+    def test_valor_salvo_e_baixa_do_periodo_nao_mudam(self):
+        # O PDF mostra R$ 500,00, mas o valor salvo e a baixa seguem só com o repasse das vendas comuns.
+        self._contexto()
+
+        self.comodato.refresh_from_db()
+        self.assertEqual(self.comodato.repasse_logista, Decimal('0'))
+        self.assertEqual(resumo_do_periodo(self.loja, self.dia).total, Decimal('300.00'))
+        self.assertEqual(pagar_periodo(self.loja, self.dia, criar_usuario('baixa')).valor, Decimal('300.00'))
