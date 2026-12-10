@@ -12,6 +12,7 @@ from produtos.models import Marca, Parcelamento, Produto
 from produtos.services.opcoes_preco import salvar_opcoes
 from vendas.models import AnaliseCreditoCliente, Cliente, Loja, TipoPagamento
 from vendas.services.venda import gerar_venda_da_analise
+from vendas.tests_apoio import dia_de_pagamento_valido
 
 D = Decimal
 LISTA_SOLICITACOES = reverse('solicitacao-list')
@@ -56,7 +57,7 @@ class Cenario(APITestCase):
             'endereco': 'Rua das Flores, 10', 'bairro': 'Centro', 'cidade': 'Belém', 'profissao': 'Autônoma',
             'quantidade_dependentes': 0, 'total_renda': '2500.00', 'recebe_auxilio': 'False',
             'nome_adicional': 'Carlos Prado', 'contato': '91977776666', 'endereco_adicional': 'Rua B, 20',
-            'produto': self.produto.pk, 'numero_parcelas': '10', 'data_pagamento': '10', 'analise_online': 'False',
+            'produto': self.produto.pk, 'numero_parcelas': '10', 'data_pagamento': dia_de_pagamento_valido(), 'analise_online': 'False',
             **extra,
         }
 

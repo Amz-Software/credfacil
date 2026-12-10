@@ -2,6 +2,7 @@
 from backoffice_api.tests.fabricas import criar_loja, criar_usuario
 from produtos.models import Produto
 from vendas.models import AnaliseCreditoCliente, Cliente
+from vendas.tests_apoio import dia_de_pagamento_valido
 
 from .fabricas import PERMISSOES_ANALISTA, CenarioCredito, criar_produto, png
 
@@ -14,7 +15,7 @@ def corpo(produto, **extra) -> dict:
         'endereco': 'Rua das Flores, 10', 'bairro': 'Centro', 'cidade': 'Belém', 'profissao': 'Autônoma',
         'total_renda': '2500.00', 'recebe_auxilio': False,
         'nome_adicional': 'Carlos Prado', 'contato': '91977776666', 'endereco_adicional': 'Rua B, 20',
-        'produto': produto.pk, 'numero_parcelas': '10', 'data_pagamento': '10', 'analise_online': False,
+        'produto': produto.pk, 'numero_parcelas': '10', 'data_pagamento': dia_de_pagamento_valido(), 'analise_online': False,
         **extra,
     }
 

@@ -22,6 +22,7 @@ from vendas.models import (
 )
 
 from backoffice_api.tests.fabricas import cliente_logado, criar_loja, criar_usuario  # noqa: F401
+from vendas.tests_apoio import dia_de_pagamento_valido
 
 BASE = '/api/bo/v1/credito'
 MEDIA_TESTE = tempfile.mkdtemp(prefix='credfacil-bo-credito-')
@@ -78,7 +79,7 @@ def criar_solicitacao(loja, produto, *, nome='Maria Silva', cpf='12345678901', s
     )
     AnaliseCreditoCliente.objects.create(
         cliente=cliente, produto=produto, loja=loja, status=status, criado_por=criado_por,
-        data_pagamento='10', numero_parcelas='10', **analise,
+        data_pagamento=dia_de_pagamento_valido(), numero_parcelas='10', **analise,
     )
     return cliente
 
