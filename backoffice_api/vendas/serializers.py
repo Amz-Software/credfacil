@@ -222,11 +222,13 @@ class AnaliseOrigemDaVendaSerializer(serializers.ModelSerializer):
     status_display = serializers.CharField(source='get_status_display', read_only=True)
     produto = ReferenciaVendaSerializer(read_only=True)
     aprovado_por = UsuarioDaVendaSerializer(read_only=True, allow_null=True)
+    # Id da solicitação no front (/credito/solicitacoes/<id>) é o id do cliente, não o da análise ('id').
+    solicitacao_id = serializers.IntegerField(source='cliente_id', read_only=True)
 
     class Meta:
         model = AnaliseCreditoCliente
         fields = [
-            'id', 'status', 'status_display', 'data_analise', 'data_aprovacao', 'aprovado_por',
+            'id', 'solicitacao_id', 'status', 'status_display', 'data_analise', 'data_aprovacao', 'aprovado_por',
             'produto', 'numero_parcelas', 'data_pagamento', 'entrada_informada', 'analise_online', 'comodato',
             'segunda_compra',
         ]
