@@ -18,6 +18,7 @@ from api.models import FotoSession
 from financeiro.models import Repasse
 from vendas.models import AnaliseCreditoCliente, Loja, Venda
 from vendas.tests_services import CenarioMixin, criar_cliente
+from vendas.tests_apoio import dia_de_pagamento_valido
 
 PNG = (
     b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01'
@@ -182,7 +183,7 @@ class SolicitacoesEscopoTests(CenarioMixin, APITestCase):
         self.cliente_alheio = criar_cliente(self.outra_loja, nome='Ana', cpf='99988877766')
         AnaliseCreditoCliente.objects.create(
             cliente=self.cliente_alheio, produto=self.produto, loja=self.outra_loja, status='EA',
-            data_pagamento='10', numero_parcelas='10',
+            data_pagamento=dia_de_pagamento_valido(), numero_parcelas='10',
         )
 
     def _post(self, cliente, acao, dados=None):

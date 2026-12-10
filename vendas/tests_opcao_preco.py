@@ -29,6 +29,7 @@ from vendas.services.venda import (
     sincronizar_comodato_da_venda,
 )
 from vendas.tests_services import criar_cliente, criar_usuario
+from vendas.tests_apoio import dia_de_pagamento_valido
 
 D = Decimal
 
@@ -57,7 +58,7 @@ class CenarioOpcoes:
         imei = EstoqueImei.objects.create(produto=self.produto, imei=f'35{cpf}0', loja=self.loja)
         analise = AnaliseCreditoCliente(
             cliente=cliente, produto=self.produto, loja=self.loja, status='A', status_aplicativo='I',
-            imei=imei, data_pagamento='10', numero_parcelas='10', **campos,
+            imei=imei, data_pagamento=dia_de_pagamento_valido(), numero_parcelas='10', **campos,
         )
         congelar_opcao(analise, opcao)
         analise.save()
@@ -122,7 +123,7 @@ class FormularioDaSolicitacaoTests(CenarioOpcoes, TestCase):
         self.analista = criar_usuario('analista', self.loja, 'ANALISTA')
 
     def form(self, instance=None, user=None, **dados):
-        base = {'produto': self.produto.pk, 'data_pagamento': '10', 'numero_parcelas': '10'}
+        base = {'produto': self.produto.pk, 'data_pagamento': dia_de_pagamento_valido(), 'numero_parcelas': '10'}
         return AnaliseCreditoClienteForm(
             {**base, **dados}, instance=instance, user=user or self.vendedor, loja=self.loja,
         )

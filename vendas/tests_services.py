@@ -26,6 +26,7 @@ from vendas.services.lojas import (
 from vendas.services.notificacoes import notificar_grupos
 from vendas.services.parcelas import calcular_data_primeira_parcela, criar_parcelas
 from vendas.services.venda import gerar_venda_da_analise, validar_analise_para_venda
+from vendas.tests_apoio import dia_de_pagamento_valido
 
 
 def criar_usuario(username, loja, *grupos):
@@ -65,7 +66,7 @@ class CenarioMixin:
         self.imei = EstoqueImei.objects.create(produto=self.produto, imei='350000000000001', loja=self.loja)
         self.analise = AnaliseCreditoCliente.objects.create(
             cliente=self.cliente, produto=self.produto, loja=self.loja, status='A',
-            status_aplicativo='I', imei=self.imei, data_pagamento='10', numero_parcelas='10',
+            status_aplicativo='I', imei=self.imei, data_pagamento=dia_de_pagamento_valido(), numero_parcelas='10',
         )
 
 
@@ -132,7 +133,7 @@ class GerarVendaDaAnaliseTests(CenarioMixin, TestCase):
         self.assertEqual((ipx.valor, ipx.parcelas, ipx.porcentagem_desconto),
                          (Decimal('1200.00'), 10, Decimal('5.00')))
         self.assertEqual(ipx.parcelas_pagamento.count(), 10)
-        self.assertEqual(ipx.data_primeira_parcela.day, 10)
+        self.assertEqual(ipx.data_primeira_parcela.day, int(self.analise.data_pagamento))
         self.analise.refresh_from_db()
         self.assertEqual(self.analise.venda, venda)
 

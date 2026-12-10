@@ -63,7 +63,8 @@ class EdicaoTests(CenarioCredito):
         resposta = self.logar(self.vendedor).patch(self.url(self.sol_a.pk), {'nome': 'X Y'}, format='json')
         self.assertEqual(resposta.status_code, 403)
         cliente = self.logar(self.analista)
-        resposta = cliente.patch(self.url(self.sol_a.pk), {'data_pagamento': '20'}, format='json')
+        outro_dia = '1' if analise.data_pagamento != '1' else '10'
+        resposta = cliente.patch(self.url(self.sol_a.pk), {'data_pagamento': outro_dia}, format='json')
         self.assertEqual(resposta.status_code, 400)
         self.assertIn('data_pagamento', resposta.json()['erro']['campos'])
         self.assertEqual(cliente.patch(self.url(self.sol_a.pk), {'bairro': 'Umarizal'}, format='json').status_code, 200)
