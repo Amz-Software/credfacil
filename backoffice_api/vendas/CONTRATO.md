@@ -61,7 +61,7 @@ Permissão: `vendas.view_venda`. Campos da lista + :
                                       "valor_pago": "120.00", "valor_restante": "0.00", "data_vencimento": "2026-12-10",
                                       "data_pagamento": "2026-12-09", "pago": true, "pagamento_efetuado": true,
                                       "situacao": "paga"}]}],
-  "analise_origem": {"id": 9, "status": "A", "status_display": "Aprovado", "data_analise": "...",
+  "analise_origem": {"id": 9, "solicitacao_id": 5, "status": "A", "status_display": "Aprovado", "data_analise": "...",
                      "data_aprovacao": "...", "aprovado_por": {"id": 4, "nome": "Ana"},
                      "produto": {"id": 2, "nome": "Galaxy A15"}, "numero_parcelas": "10", "data_pagamento": "10",
                      "entrada_informada": null, "analise_online": false, "segunda_compra": false},
@@ -80,6 +80,7 @@ Permissão: `vendas.view_venda`. Campos da lista + :
 }
 ```
 `analise_origem` é `null` em venda manual; `carne`/`promissoria` são `null` sem pagamento em carnê.
+Em `analise_origem`, `id` é o da análise e `solicitacao_id` é o do cliente (o id usado em `/credito/solicitacoes/<id>`).
 `acoes` é só conforto de interface (o servidor confere de novo). `historico`: até 50 eventos
 (simple_history + auditoria com motivo), do mais recente ao mais antigo. Situação da parcela:
 `paga | atrasada | a_vencer` (pagamento em devolução não conta atrasadas/a vencer).

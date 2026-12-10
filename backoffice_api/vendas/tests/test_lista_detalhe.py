@@ -3,7 +3,7 @@ from rest_framework.test import APIClient
 
 from django.test import TestCase
 
-from .fabricas import URL, CenarioVendas, cliente_logado, criar_usuario, url_venda
+from .fabricas import URL, CenarioVendas, cliente_logado, criar_cliente, criar_usuario, url_venda
 
 
 class ListaVendasTests(CenarioVendas, TestCase):
@@ -118,6 +118,19 @@ class DetalheVendaTests(CenarioVendas, TestCase):
         self.assertTrue(dados['impressos']['carne'].endswith('carne.pdf?tipo=carne'))
         self.assertFalse(dados['acoes']['cancelar'])
         self.assertEqual(dados['historico'][-1]['tipo'], 'criacao')
+
+    def test_analise_origem_expoe_id_da_solicitacao(self):
+        # Cliente extra desloca a sequência de clientes: id da análise != id do cliente (= solicitação).
+        criar_cliente(self.loja_a)
+        venda = self.criar_venda_da_analise(cpf='11122233344', imei='350000000000005')
+        analise = venda.analises_credito_venda.get()
+        self.assertNotEqual(analise.pk, analise.cliente_id)
+
+        resposta = cliente_logado(self.usuario).get(url_venda(venda))
+        self.assertEqual(resposta.status_code, 200)
+        dados = resposta.json()['analise_origem']
+        self.assertEqual(dados['id'], analise.pk)
+        self.assertEqual(dados['solicitacao_id'], venda.cliente_id)
 
     def test_venda_de_outra_loja_responde_404(self):
         outra = self.criar_venda_manual(self.loja_b, cpf='11122233344', imei='350000000000005')
